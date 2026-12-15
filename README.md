@@ -1,1 +1,3 @@
-# kuva_gallery_app
+# Kuva Gallery App
+
+Flutter gallery + media vault app (Android-first). Run/handoff instructions: see [HANDOFF.md](HANDOFF.md).

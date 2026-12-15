@@ -14,6 +14,21 @@ flutter run --release -d <device-id> # use release: debug is much slower for the
 - Build toolchain (already in repo): Gradle 9.9.4, AGP 9.5.3, Kotlin 2.3.20.
 - Needs media permission on first launch, otherwise "No albums found".
 
+## Running on a Mac
+
+The commands above are PowerShell; on a Mac use the same `flutter` commands in Terminal.
+
+```bash
+flutter pub get
+flutter devices
+flutter run --release -d <device-id>
+```
+
+- **Android phone from a Mac:** works the same (USB or wireless adb). Needs Android Studio / Android SDK and a JDK. Gradle 9.9.4 / AGP 9.5.3 are pinned in `android/`.
+- **iPhone / iOS simulator:** needs Xcode and CocoaPods (`sudo gem install cocoapods` or `brew install cocoapods`). There is no `Podfile` in the repo yet, so `flutter pub get` / the first `flutter run` generates it. The project's deployment target is iOS 13.0; some plugins (`media_kit_libs_ios_video`, `ffmpeg_kit_flutter_new_min_gpl`) may need a higher target in the Podfile.
+- **iOS has never been built or tested for this project.** All testing so far was on Android. Expect to fix signing (set your Team in Xcode: `ios/Runner.xcworkspace`), permission strings in `Info.plist` (photo library, Face ID) and possibly pod errors on the first run.
+- The Android-only fix (R8 off in release) does not affect iOS.
+
 ## Stack
 
 | Area | Package |

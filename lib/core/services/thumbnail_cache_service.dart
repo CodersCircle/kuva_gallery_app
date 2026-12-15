@@ -42,8 +42,8 @@ class ThumbnailCacheService {
   ThumbnailCacheService._();
   static final ThumbnailCacheService instance = ThumbnailCacheService._();
 
-  static const _maxMemoryEntries = 200;
-  static const _maxConcurrent = 6;
+  static const _maxMemoryEntries = 500;
+  static const _maxConcurrent = 10;
   static const _maxDiskBytes = 200 * 1024 * 1024; // 200 MB LRU cap
   static const _backoffDelays = [
     Duration(milliseconds: 500),
@@ -61,11 +61,16 @@ class ThumbnailCacheService {
 
   String _key(String assetId, int w, int h) => '${assetId}_${w}x$h';
 
+  Directory? _dirCache;
+  var _putsSinceEvict = 0;
+
   Future<Directory> _diskDir() async {
+    final cached = _dirCache;
+    if (cached != null) return cached;
     final base = await getApplicationDocumentsDirectory();
     final dir = Directory(p.join(base.path, 'thumb_cache'));
     if (!await dir.exists()) await dir.create(recursive: true);
-    return dir;
+    return _dirCache = dir;
   }
 
   Uint8List? memoryGet(String assetId, ThumbnailSize size) {
@@ -109,8 +114,12 @@ class ThumbnailCacheService {
         '${_key(assetId, size.width, size.height)}.bin',
       ),
     );
-    await file.writeAsBytes(bytes, flush: true);
-    await _evictDiskCacheIfNeeded();
+    await file.writeAsBytes(bytes);
+    // Scanning the whole dir on every write was a major slowdown.
+    if (++_putsSinceEvict >= 100) {
+      _putsSinceEvict = 0;
+      unawaited(_evictDiskCacheIfNeeded());
+    }
   }
 
   Future<void> _evictDiskCacheIfNeeded() async {
@@ -146,6 +155,7 @@ class ThumbnailCacheService {
     ThumbnailSize size, {
     ThumbnailPriority priority = ThumbnailPriority.low,
     bool forceRefresh = false,
+    bool Function()? isStale,
   }) {
     final key = _key(entity.id, size.width, size.height);
 
@@ -171,7 +181,7 @@ class ThumbnailCacheService {
       _unavailable.remove(key);
     }
 
-    final future = _loadThumbnail(entity, size, priority);
+    final future = _loadThumbnail(entity, size, priority, isStale);
     _futureCache[key] = future;
     return future;
   }
@@ -180,6 +190,7 @@ class ThumbnailCacheService {
     AssetEntity entity,
     ThumbnailSize size,
     ThumbnailPriority priority,
+    bool Function()? isStale,
   ) async {
     final key = _key(entity.id, size.width, size.height);
 
@@ -192,20 +203,31 @@ class ThumbnailCacheService {
       );
     }
 
-    await _acquireSlot(priority);
-    try {
-      Uint8List? bytes;
-      for (var attempt = 0; attempt <= _backoffDelays.length; attempt++) {
-        bytes = await _fetchNative(entity, size, attempt);
-        if (bytes != null) break;
-        if (attempt < _backoffDelays.length) {
-          await Future<void>.delayed(_backoffDelays[attempt]);
+    Uint8List? bytes;
+    for (var attempt = 0; attempt <= _backoffDelays.length; attempt++) {
+      await _acquireSlot(priority);
+      try {
+        // Tile scrolled away while queued — skip the native work entirely.
+        if (isStale != null && isStale()) {
+          _futureCache.remove(key);
+          return const ThumbnailLoadResult(
+            status: ThumbnailLoadStatus.retryable,
+          );
         }
+        bytes = await _fetchNative(entity, size, attempt);
+      } finally {
+        _releaseSlot();
       }
+      if (bytes != null) break;
+      if (attempt < _backoffDelays.length) {
+        await Future<void>.delayed(_backoffDelays[attempt]);
+      }
+    }
 
+    try {
       if (bytes != null) {
         memoryPut(entity.id, size, bytes);
-        await diskPut(entity.id, size, bytes);
+        unawaited(diskPut(entity.id, size, bytes));
         return ThumbnailLoadResult(
           status: ThumbnailLoadStatus.success,
           bytes: bytes,
@@ -235,9 +257,7 @@ class ThumbnailCacheService {
         );
       }
       return const ThumbnailLoadResult(status: ThumbnailLoadStatus.retryable);
-    } finally {
-      _releaseSlot();
-    }
+    } finally {}
   }
 
   Future<Uint8List?> _fetchNative(
@@ -247,8 +267,8 @@ class ThumbnailCacheService {
   ) async {
     try {
       final bytes = await entity
-          .thumbnailDataWithSize(size)
-          .timeout(const Duration(seconds: 5));
+          .thumbnailDataWithSize(size, quality: 80)
+          .timeout(const Duration(seconds: 12));
       if (bytes == null || bytes.isEmpty) {
         if (kDebugMode) {
           debugPrint(
@@ -288,7 +308,7 @@ class ThumbnailCacheService {
   void _releaseSlot() {
     _activeLoads--;
     if (_highQueue.isNotEmpty) {
-      _highQueue.removeAt(0).completer.complete();
+      _highQueue.removeLast().completer.complete();
       return;
     }
     if (_lowQueue.isNotEmpty) {

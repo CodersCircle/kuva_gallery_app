@@ -15,13 +15,11 @@ class ShimmerBox extends StatelessWidget {
     return Shimmer.fromColors(
       baseColor: scheme.surfaceContainerHighest,
       highlightColor: scheme.surfaceContainerLow,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(
-            borderRadius ?? AppTheme.tileRadius,
-          ),
+      child: ClipRSuperellipse(
+        borderRadius: BorderRadius.circular(
+          borderRadius ?? AppTheme.tileRadius,
         ),
+        child: ColoredBox(color: scheme.surfaceContainerHighest),
       ),
     );
   }

@@ -1,11 +1,8 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
 import 'package:photo_manager/photo_manager.dart';
-import 'package:visibility_detector/visibility_detector.dart';
 
 import '../../core/services/thumbnail_cache_service.dart';
-import 'shimmer_box.dart';
+import '../../core/theme/app_theme.dart';
 
 /// Grid tile thumbnail with priority queue, backoff retry, cloud-stub icon.
 class CachedAssetThumbnail extends StatefulWidget {
@@ -26,7 +23,14 @@ class CachedAssetThumbnail extends StatefulWidget {
 
 class _CachedAssetThumbnailState extends State<CachedAssetThumbnail> {
   late Future<ThumbnailLoadResult> _future;
-  var _highPriority = false;
+  var _autoRetries = 0;
+  var _disposed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -48,7 +52,8 @@ class _CachedAssetThumbnailState extends State<CachedAssetThumbnail> {
     return ThumbnailCacheService.instance.loadThumbnail(
       widget.asset,
       size,
-      priority: _highPriority ? ThumbnailPriority.high : ThumbnailPriority.low,
+      priority: ThumbnailPriority.high,
+      isStale: () => _disposed,
       forceRefresh: forceRefresh,
     );
   }
@@ -57,12 +62,13 @@ class _CachedAssetThumbnailState extends State<CachedAssetThumbnail> {
     setState(() => _future = _loadFuture(forceRefresh: true));
   }
 
-  void _onVisibility(VisibilityInfo info) {
-    final visible = info.visibleFraction > 0.1;
-    if (visible && !_highPriority) {
-      _highPriority = true;
-      setState(() => _future = _loadFuture(forceRefresh: true));
-    }
+  /// Silent auto-retry so a transient native failure never leaves a blank tile.
+  void _autoRetry() {
+    if (_autoRetries >= 2) return;
+    _autoRetries++;
+    Future<void>.delayed(Duration(milliseconds: 600 * _autoRetries), () {
+      if (mounted) _retry();
+    });
   }
 
   @override
@@ -72,14 +78,11 @@ class _CachedAssetThumbnailState extends State<CachedAssetThumbnail> {
     final cacheWidth =
         decodeCacheWidthForTile(size.width, widget.columns, dpr);
 
-    return VisibilityDetector(
-      key: Key('thumb_${widget.asset.id}'),
-      onVisibilityChanged: _onVisibility,
-      child: RepaintBoundary(
+    return RepaintBoundary(
         child: AspectRatio(
           aspectRatio: 1,
-          child: ClipRRect(
-            borderRadius: BorderRadius.zero,
+          child: ClipRSuperellipse(
+            borderRadius: BorderRadius.circular(AppTheme.tileRadius),
             child: FutureBuilder<ThumbnailLoadResult>(
               future: _future,
               builder: (context, snapshot) {
@@ -103,7 +106,6 @@ class _CachedAssetThumbnailState extends State<CachedAssetThumbnail> {
             ),
           ),
         ),
-      ),
     );
   }
 
@@ -113,7 +115,10 @@ class _CachedAssetThumbnailState extends State<CachedAssetThumbnail> {
     int cacheWidth,
   ) {
     if (snapshot.connectionState != ConnectionState.done) {
-      return const ShimmerBox(borderRadius: 0);
+      // Static placeholder: 30+ animated shimmers were janking the grid.
+      return ColoredBox(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      );
     }
 
     final result = snapshot.data;
@@ -144,6 +149,7 @@ class _CachedAssetThumbnailState extends State<CachedAssetThumbnail> {
       );
     }
 
+    if (result?.status == ThumbnailLoadStatus.retryable) _autoRetry();
     return GestureDetector(
       onTap: _retry,
       child: ColoredBox(

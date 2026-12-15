@@ -64,33 +64,51 @@ class AlbumCoverService {
       return null;
     }
 
-    await _acquireSlot();
-    try {
-      final bytes = await _fetchCoverBytes(album);
-      if (bytes != null) {
-        _memoryPut(albumId, bytes);
-        await _writeToIsar(albumId, bytes);
+    Uint8List? bytes;
+    // Native thumbnail calls can time out while the grid is busy — retry
+    // (releasing the slot in between) instead of caching a permanent miss.
+    for (var attempt = 0; attempt < 4 && bytes == null; attempt++) {
+      if (attempt > 0) {
+        await Future<void>.delayed(Duration(milliseconds: 500 * attempt));
       }
-      return bytes;
-    } finally {
-      _releaseSlot();
+      await _acquireSlot();
+      try {
+        bytes = await _fetchCoverBytes(album);
+      } finally {
+        _releaseSlot();
+      }
     }
+    if (bytes != null) {
+      _memoryPut(albumId, bytes);
+      unawaited(_writeToIsar(albumId, bytes));
+    }
+    return bytes;
   }
 
   Future<Uint8List?> _fetchCoverBytes(AssetPathEntity album) async {
-    final count = await album.assetCountAsync;
+    final int count;
+    try {
+      count = await album.assetCountAsync;
+    } catch (_) {
+      return null;
+    }
     if (count == 0) return null;
 
     // createDate desc via path filter — only fetch 1 asset, not 5409 (#Step 2).
     final sortedAlbum = album.copyWith(filterOption: _recentFirstFilter);
-    final recentPage = await sortedAlbum.getAssetListRange(start: 0, end: 1);
+    final List<AssetEntity> recentPage;
+    try {
+      recentPage = await sortedAlbum.getAssetListRange(start: 0, end: 1);
+    } catch (_) {
+      return null;
+    }
     if (recentPage.isEmpty) return null;
 
     final coverAsset = recentPage.first;
     try {
       final bytes = await coverAsset
           .thumbnailDataWithSize(_coverSize)
-          .timeout(const Duration(seconds: 5));
+          .timeout(const Duration(seconds: 12));
       if (bytes == null || bytes.isEmpty) return null;
       return bytes;
     } catch (e) {

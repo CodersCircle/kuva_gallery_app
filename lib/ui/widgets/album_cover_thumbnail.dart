@@ -31,7 +31,7 @@ class AlbumCoverThumbnail extends ConsumerWidget {
     // RepaintBoundary stops sibling card repaints during decode (#Step 3).
     return RepaintBoundary(
       child: coverAsync.when(
-        loading: () => const ShimmerBox(borderRadius: 0),
+        loading: () => const ShimmerBox(),
         error: (_, __) => _fallbackIcon(context),
         data: (bytes) {
           if (bytes == null || bytes.isEmpty) {

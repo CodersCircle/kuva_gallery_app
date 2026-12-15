@@ -227,13 +227,13 @@ final themeModeProvider = StateNotifierProvider<AppThemeModeNotifier, AppThemeMo
 enum AppThemeMode { system, light, dark }
 
 class AppThemeModeNotifier extends StateNotifier<AppThemeMode> {
-  AppThemeModeNotifier() : super(AppThemeMode.system) {
+  AppThemeModeNotifier() : super(AppThemeMode.light) {
     _load();
   }
 
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
-    final index = prefs.getInt(AppConstants.prefThemeMode) ?? 0;
+    final index = prefs.getInt(AppConstants.prefThemeMode) ?? AppThemeMode.light.index;
     state = AppThemeMode.values[index];
   }
 

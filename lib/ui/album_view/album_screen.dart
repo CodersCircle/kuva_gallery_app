@@ -9,6 +9,7 @@ import '../../core/constants/app_constants.dart';
 import '../../core/errors/vault_hide_exception.dart';
 import '../../core/services/share_service.dart';
 import '../../core/services/thumbnail_prefetch_service.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/theme/spacing.dart';
 import '../../data/datasources/photo_manager_datasource.dart';
 import '../../domain/models/album_model.dart';
@@ -271,7 +272,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
               itemCount: _assets.length + (_hasMore ? 1 : 0),
               itemBuilder: (context, index) {
                 if (index >= _assets.length) {
-                  return const ShimmerBox(borderRadius: 4);
+                  return const ShimmerBox(borderRadius: AppTheme.tileRadius);
                 }
                 final asset = _assets[index];
                 final selected = _selected.contains(asset.id);
@@ -279,11 +280,17 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
                   onTap: () => _onTileTap(asset, index),
                   onLongPress: () => _onTileLongPress(asset),
                   child: DecoratedBox(
+                    position: DecorationPosition.foreground,
                     decoration: selected
-                        ? BoxDecoration(
-                            border: Border.all(
-                              color: Theme.of(context).colorScheme.primary,
-                              width: 3,
+                        ? ShapeDecoration(
+                            shape: RoundedSuperellipseBorder(
+                              borderRadius: BorderRadius.circular(
+                                AppTheme.tileRadius,
+                              ),
+                              side: BorderSide(
+                                color: Theme.of(context).colorScheme.primary,
+                                width: 3,
+                              ),
                             ),
                           )
                         : const BoxDecoration(),

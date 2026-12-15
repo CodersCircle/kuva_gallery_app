@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:photo_manager/photo_manager.dart' show ThumbnailSize;
 import 'package:photo_manager_image_provider/photo_manager_image_provider.dart';
 import 'package:photo_view/photo_view.dart';
 
 import '../../core/services/share_service.dart';
+import '../../core/services/thumbnail_cache_service.dart';
 import '../../domain/models/media_asset.dart';
 import '../../providers/app_providers.dart';
 import 'pro_video_player.dart';
@@ -32,6 +34,25 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
     super.initState();
     _currentIndex = widget.initialIndex;
     _pageController = PageController(initialPage: widget.initialIndex);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _precacheNeighbors());
+  }
+
+  static const _viewSize = ThumbnailSize(1600, 1600);
+
+  ImageProvider _providerFor(MediaAsset a) => AssetEntityImageProvider(
+        a.entity,
+        isOriginal: false,
+        thumbnailSize: _viewSize,
+      );
+
+  void _precacheNeighbors() {
+    if (!mounted) return;
+    for (final i in [_currentIndex - 1, _currentIndex, _currentIndex + 1]) {
+      if (i < 0 || i >= widget.assets.length) continue;
+      final a = widget.assets[i];
+      if (a.isVideo) continue;
+      precacheImage(_providerFor(a), context).catchError((_) {});
+    }
   }
 
   @override
@@ -83,7 +104,10 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
       body: PageView.builder(
         controller: _pageController,
         itemCount: widget.assets.length,
-        onPageChanged: (i) => setState(() => _currentIndex = i),
+        onPageChanged: (i) {
+          setState(() => _currentIndex = i);
+          _precacheNeighbors();
+        },
         itemBuilder: (context, index) {
           final asset = widget.assets[index];
           if (asset.isVideo) {
@@ -95,10 +119,17 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
             );
           }
           return PhotoView(
-            imageProvider: AssetEntityImageProvider(
-              asset.entity,
-              isOriginal: true,
-            ),
+            imageProvider: _providerFor(asset),
+            loadingBuilder: (context, event) {
+              final thumb = ThumbnailCacheService.instance.memoryGet(
+                asset.id,
+                thumbnailSizeForColumns(4),
+              );
+              if (thumb == null) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              return Center(child: Image.memory(thumb, fit: BoxFit.contain));
+            },
             initialScale: PhotoViewComputedScale.contained,
             minScale: PhotoViewComputedScale.contained * 0.5,
             maxScale: PhotoViewComputedScale.covered * 3,

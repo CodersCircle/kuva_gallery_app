@@ -24,6 +24,8 @@ class ThumbnailPrefetchService {
     _warming = true;
 
     try {
+      // Let album covers grab the native thumbnail pipeline first.
+      await Future<void>.delayed(const Duration(seconds: 4));
       final orderedIds =
           await AlbumUsageService.instance.prioritizedAlbumIds(albums);
       final byId = {for (final a in albums) a.id: a};

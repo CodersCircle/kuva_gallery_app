@@ -11,8 +11,8 @@ import 'spacing.dart';
 class AppTheme {
   AppTheme._();
 
-  static const cardRadius = 18.0;
-  static const tileRadius = 16.0;
+  static const cardRadius = 10.0;
+  static const tileRadius = 8.0;
 
   static final ColorScheme _lightScheme = ColorScheme.fromSeed(
     seedColor: KuvaColors.primaryViolet,
@@ -113,7 +113,7 @@ class AppTheme {
         elevation: 3,
         shadowColor: scheme.shadow.withValues(alpha: 0.12),
         color: scheme.surfaceContainerLow,
-        shape: RoundedRectangleBorder(
+        shape: RoundedSuperellipseBorder(
           borderRadius: BorderRadius.circular(cardRadius),
         ),
       ),

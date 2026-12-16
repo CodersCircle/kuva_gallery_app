@@ -51,29 +51,29 @@ class LockRepository {
     return (await _findLock(albumId)) != null;
   }
 
-  /// Locks an album with the given 4-digit PIN (stored per-album).
-  Future<void> lockAlbum({required String albumId, required String pin}) async {
-    if (!PinService.isValidFormat(pin)) {
-      throw ArgumentError(
-        'PIN must be exactly ${AppConstants.pinLength} digits',
-      );
+  /// Locks an album using the single unified 4-digit PIN.
+  Future<void> lockAlbum({required String albumId, String? pin}) async {
+    if (pin != null) {
+      if (!PinService.isValidFormat(pin)) {
+        throw ArgumentError(
+          'PIN must be exactly ${AppConstants.pinLength} digits',
+        );
+      }
+      if (!await _pinService.isPinSet()) {
+        await _pinService.setPin(pin);
+      }
+    } else if (!await _pinService.isPinSet()) {
+      throw StateError('Set a ${AppConstants.pinLength}-digit PIN first');
     }
-
-    if (!await _pinService.isPinSet()) {
-      await _pinService.setPin(pin);
-    }
-
-    final salt = PinService.generateSalt();
-    final hash = PinService.hashPinWithSalt(pin, salt);
 
     final db = await _db;
     await db.writeTxn(() async {
       await db.lockedAlbums.filter().albumIdEqualTo(albumId).deleteAll();
       final lock = LockedAlbum()
         ..albumId = albumId
-        ..useMasterPin = false
-        ..pinHash = hash
-        ..pinSalt = salt;
+        ..useMasterPin = true
+        ..pinHash = ''
+        ..pinSalt = '';
       await db.lockedAlbums.put(lock);
     });
   }
@@ -85,58 +85,22 @@ class LockRepository {
     });
   }
 
-  /// True when album uses legacy master-PIN lock but app PIN was cleared.
-  Future<bool> isOrphanedAlbumLock(String albumId) async {
-    final lock = await _findLock(albumId);
-    if (lock == null) return false;
-    if (lock.pinHash.isNotEmpty) return false;
-    return lock.useMasterPin && !await _pinService.isPinSet();
-  }
-
-  /// Repairs a legacy orphaned lock by saving the PIN and re-locking the album.
-  Future<void> repairOrphanedAlbumLock({
-    required String albumId,
-    required String pin,
-  }) async {
-    if (!PinService.isValidFormat(pin)) {
-      throw ArgumentError('Invalid PIN');
-    }
-    await _pinService.setPin(pin);
-    await lockAlbum(albumId: albumId, pin: pin);
-  }
-
   Future<bool> verifyAlbumPin(String albumId, String pin) async {
     if (!PinService.isValidFormat(pin)) return false;
 
     final lock = await _findLock(albumId);
     if (lock == null) return true;
 
+    // Unified single 4-digit PIN always unlocks.
+    if (await _pinService.isPinSet() && await _pinService.verifyPin(pin)) {
+      return true;
+    }
+
+    // Legacy fallback: older per-album PIN hash.
     if (lock.pinHash.isNotEmpty) {
       return PinService.hashPinWithSalt(pin, lock.pinSalt) == lock.pinHash;
     }
 
-    // Legacy: master-PIN lock from older builds.
-    if (lock.useMasterPin) {
-      if (!await _pinService.isPinSet()) return false;
-      return _pinService.verifyPin(pin);
-    }
-
     return false;
-  }
-
-  /// Removes legacy master-PIN locks when the app PIN was reset.
-  Future<void> clearOrphanedMasterPinLocks() async {
-    if (await _pinService.isPinSet()) return;
-    final db = await _db;
-    await db.writeTxn(() async {
-      final orphans = await db.lockedAlbums
-          .filter()
-          .useMasterPinEqualTo(true)
-          .pinHashEqualTo('')
-          .findAll();
-      for (final lock in orphans) {
-        await db.lockedAlbums.delete(lock.id);
-      }
-    });
   }
 }

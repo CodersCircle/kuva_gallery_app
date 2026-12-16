@@ -124,18 +124,32 @@ class VaultRepository {
   }
 
   /// Hide a single item — vault copy only, original stays on device.
+  /// No PIN prompt needed; uses the internal secure vault key when [pin] is null.
   Future<HiddenItem> hideAsset({
     required AssetEntity entity,
     required String albumId,
     required String albumName,
-    required String pin,
+    String? pin,
   }) async {
+    final secret = (pin != null && pin.isNotEmpty)
+        ? pin
+        : await _encryption.getOrCreateVaultSecret();
     return _storeInVault(
       entity: entity,
       albumId: albumId,
       albumName: albumName,
-      pin: pin,
+      pin: secret,
     );
+  }
+
+  /// Hide an album instantly without requiring a PIN — it moves into Vault.
+  Future<void> hideAlbumWithoutPin(AlbumModel album) async {
+    await _hiddenAlbums.markAlbumHidden(album.id);
+  }
+
+  /// Restore a hidden album from Vault back to Home.
+  Future<void> unhideAlbum(String albumId) async {
+    await _hiddenAlbums.unmarkAlbum(albumId);
   }
 
   /// Batch-hide album — vault all items, hide album in Kuva (no device delete).
@@ -190,8 +204,11 @@ class VaultRepository {
     return _encryption.decryptToTemp(File(item.encryptedPath), pin: pin);
   }
 
-  Future<void> unhideItem(HiddenItem item, String pin) async {
-    await _restoreHiddenItem(item, pin);
+  Future<void> unhideItem(HiddenItem item, {String? pin}) async {
+    final secret = (pin != null && pin.isNotEmpty)
+        ? pin
+        : await _encryption.getOrCreateVaultSecret();
+    await _restoreHiddenItem(item, secret);
     final db = await _db;
     await db.writeTxn(() async {
       await db.hiddenItems.delete(item.id);

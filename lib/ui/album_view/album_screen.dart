@@ -7,7 +7,6 @@ import 'package:hugeicons/hugeicons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/constants/app_constants.dart';
 import '../../core/errors/vault_hide_exception.dart';
 import '../../core/services/share_service.dart';
 import '../../core/services/thumbnail_prefetch_service.dart';
@@ -392,12 +391,22 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
               tooltip: 'Share selected',
               onPressed: _selected.isEmpty ? null : _shareSelected,
             )
-          else
+          else ...[
+            if (ref.watch(albumLockedProvider(widget.album.id)).valueOrNull ==
+                true)
+              IconButton(
+                icon: const HugeIcon(
+                  icon: HugeIcons.strokeRoundedSquareUnlock02,
+                ),
+                tooltip: 'Remove album lock',
+                onPressed: _removeLock,
+              ),
             IconButton(
               icon: const HugeIcon(icon: HugeIcons.strokeRoundedViewOffSlash),
               tooltip: 'Hide album',
               onPressed: () => _hideSelected(context),
             ),
+          ],
         ],
       ),
       body: SafeArea(
@@ -488,12 +497,23 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
     );
   }
 
+  Future<void> _removeLock() async {
+    await ref.read(lockRepositoryProvider).unlockAlbum(widget.album.id);
+    ref
+        .read(unlockedAlbumsProvider.notifier)
+        .update((s) => {...s}..remove(widget.album.id));
+    ref.invalidate(albumLockedProvider(widget.album.id));
+    if (mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Album lock removed')));
+    }
+  }
+
   Future<void> _hideAsset(MediaAsset asset) async {
     final confirm = await confirmHideItem(context);
     if (!confirm) return;
 
-    final pin = await _askPin(context);
-    if (pin == null) return;
     try {
       await ref
           .read(vaultRepositoryProvider)
@@ -501,7 +521,6 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
             entity: asset.entity,
             albumId: widget.album.id,
             albumName: widget.album.name,
-            pin: pin,
           );
       setState(() {
         _assets.removeWhere((a) => a.id == asset.id);
@@ -533,67 +552,16 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       context,
       albumName: widget.album.name,
     );
-    if (!confirm) return;
+    if (!confirm || !context.mounted) return;
 
-    final pin = await _askPin(context);
-    if (pin == null) return;
-    if (!context.mounted) return;
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => const AlertDialog(
-        title: Text('Hiding album…'),
-        content: LinearProgressIndicator(),
-      ),
-    );
-    try {
-      await ref
-          .read(vaultRepositoryProvider)
-          .hideAlbum(album: widget.album, pin: pin);
-      ref.invalidate(albumsProvider);
-      if (mounted) {
-        Navigator.pop(context);
-        context.pop();
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Album hidden')));
-      }
-    } catch (e) {
-      if (mounted) {
-        Navigator.pop(context);
-        final message = e is VaultHideException
-            ? e.message
-            : 'Hide failed — your original photos were not touched';
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(message)));
-      }
+    await ref.read(vaultRepositoryProvider).hideAlbumWithoutPin(widget.album);
+    ref.invalidate(albumsProvider);
+    ref.invalidate(hiddenAlbumsProvider);
+    if (mounted) {
+      context.pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('"${widget.album.name}" hidden in Vault')),
+      );
     }
-  }
-
-  Future<String?> _askPin(BuildContext context) async {
-    final controller = TextEditingController();
-    return showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Enter PIN'),
-        content: TextField(
-          controller: controller,
-          keyboardType: TextInputType.number,
-          obscureText: true,
-          maxLength: AppConstants.pinLength,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, controller.text),
-            child: const Text('OK'),
-          ),
-        ],
-      ),
-    );
   }
 }

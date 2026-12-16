@@ -11,9 +11,6 @@ import 'core/constants/app_constants.dart';
 import 'core/services/album_cover_service.dart';
 import 'core/services/background_upload_worker.dart';
 import 'core/services/native_bridge.dart';
-import 'core/services/pin_migration_service.dart';
-import 'data/repositories/album_repository.dart';
-import 'core/widgets/app_lock_observer.dart';
 import 'core/theme/app_theme.dart';
 import 'data/datasources/isar_database.dart';
 import 'providers/app_providers.dart';
@@ -25,8 +22,6 @@ void main() async {
   MediaKit.ensureInitialized();
 
   await IsarDatabase.open();
-  await PinMigrationService().migrateIfNeeded();
-  await LockRepository().clearOrphanedMasterPinLocks();
   await Workmanager().initialize(callbackDispatcher);
   await Workmanager().registerPeriodicTask(
     AppConstants.uploadTaskTag,
@@ -104,19 +99,17 @@ class _KuvaGalleryAppState extends ConsumerState<KuvaGalleryApp> {
     final router = ref.watch(routerProvider);
     final themeMode = ref.watch(themeModeProvider);
 
-    return AppLockObserver(
-      child: MaterialApp.router(
-        debugShowCheckedModeBanner: false,
-        title: AppConstants.appName,
-        theme: AppTheme.light(),
-        darkTheme: AppTheme.dark(),
-        themeMode: switch (themeMode) {
-          AppThemeMode.system => ThemeMode.system,
-          AppThemeMode.light => ThemeMode.light,
-          AppThemeMode.dark => ThemeMode.dark,
-        },
-        routerConfig: router,
-      ),
+    return MaterialApp.router(
+      debugShowCheckedModeBanner: false,
+      title: AppConstants.appName,
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
+      themeMode: switch (themeMode) {
+        AppThemeMode.system => ThemeMode.system,
+        AppThemeMode.light => ThemeMode.light,
+        AppThemeMode.dark => ThemeMode.dark,
+      },
+      routerConfig: router,
     );
   }
 }

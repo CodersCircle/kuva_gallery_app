@@ -9,10 +9,7 @@ void main() {
   testWidgets('App renders without crashing', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [
-          appLockedProvider.overrideWith((ref) => false),
-          albumsProvider.overrideWith((ref) async => []),
-        ],
+        overrides: [albumsProvider.overrideWith((ref) async => [])],
         child: const KuvaGalleryApp(),
       ),
     );

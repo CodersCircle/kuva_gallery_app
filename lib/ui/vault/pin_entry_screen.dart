@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:hugeicons/hugeicons.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/services/pin_service.dart';
 import '../../providers/app_providers.dart';
 import 'widgets/pin_keypad.dart';
 
-/// PIN entry screen for app lock and album unlock.
+/// Unified 4-digit PIN entry screen using the device numeric keyboard.
 class PinEntryScreen extends ConsumerStatefulWidget {
   const PinEntryScreen({
     super.key,
@@ -28,12 +29,12 @@ class PinEntryScreen extends ConsumerStatefulWidget {
 }
 
 class _PinEntryScreenState extends ConsumerState<PinEntryScreen> {
-  var _pin = '';
+  final _pinController = TextEditingController();
+  final _focusNode = FocusNode();
   var _error = '';
   var _loading = false;
   var _ready = false;
-  var _biometricAvailable = false;
-  var _orphanedLock = false;
+  var _deviceAuthAvailable = false;
 
   @override
   void initState() {
@@ -42,60 +43,35 @@ class _PinEntryScreenState extends ConsumerState<PinEntryScreen> {
   }
 
   Future<void> _initialize() async {
-    // Warm secure-storage reads before verification can run.
     await ref.read(pinServiceProvider).isPinSet();
-
-    final prefs = await SharedPreferences.getInstance();
-    final biometricEnabled =
-        prefs.getBool(AppConstants.prefBiometricEnabled) ?? false;
-    final bio = ref.read(biometricServiceProvider);
-    final bioAvailable = await bio.isAvailable();
-
-    var orphaned = false;
-    if (widget.albumId != null) {
-      orphaned = await ref
-          .read(lockRepositoryProvider)
-          .isOrphanedAlbumLock(widget.albumId!);
-    }
+    final bioAvailable = await ref.read(biometricServiceProvider).isAvailable();
 
     if (!mounted) return;
     setState(() {
-      _biometricAvailable = biometricEnabled && bioAvailable;
-      _orphanedLock = orphaned;
+      _deviceAuthAvailable = bioAvailable;
       _ready = true;
     });
+    _focusNode.requestFocus();
   }
 
-  void _onDigit(String digit) {
-    if (!_ready || _loading || _pin.length >= AppConstants.pinLength) return;
-    setState(() {
-      _pin += digit;
-      _error = '';
-    });
-    if (_pin.length == AppConstants.pinLength) {
+  void _onChanged(String value) {
+    if (!_ready || _loading) return;
+    if (_error.isNotEmpty) setState(() => _error = '');
+    if (value.length == AppConstants.pinLength) {
       _submit();
     }
   }
 
-  void _onBackspace() {
-    if (!_ready || _loading || _pin.isEmpty) return;
-    setState(() {
-      _pin = _pin.substring(0, _pin.length - 1);
-      _error = '';
-    });
-  }
-
   Future<void> _submit() async {
-    if (!_ready || !PinService.isValidFormat(_pin)) return;
+    final pin = _pinController.text;
+    if (!_ready || _loading || !PinService.isValidFormat(pin)) return;
 
     setState(() {
       _loading = true;
       _error = '';
     });
 
-    final pin = _pin;
     var valid = false;
-
     if (widget.albumId != null) {
       valid = await ref
           .read(lockRepositoryProvider)
@@ -107,9 +83,6 @@ class _PinEntryScreenState extends ConsumerState<PinEntryScreen> {
       }
     } else {
       valid = await ref.read(pinServiceProvider).verifyPin(pin);
-      if (valid) {
-        ref.read(appLockedProvider.notifier).state = false;
-      }
     }
 
     if (!mounted) return;
@@ -118,68 +91,10 @@ class _PinEntryScreenState extends ConsumerState<PinEntryScreen> {
     if (valid) {
       _onUnlockSuccess();
     } else {
-      final orphaned =
-          widget.albumId != null &&
-          await ref
-              .read(lockRepositoryProvider)
-              .isOrphanedAlbumLock(widget.albumId!);
-      setState(() {
-        _orphanedLock = orphaned;
-        _error = orphaned
-            ? 'App PIN was reset. Set your PIN below to unlock.'
-            : 'Incorrect PIN';
-        _pin = '';
-      });
+      _pinController.clear();
+      setState(() => _error = 'Incorrect PIN');
+      _focusNode.requestFocus();
     }
-  }
-
-  Future<void> _repairOrphanedLock() async {
-    if (widget.albumId == null || !PinService.isValidFormat(_pin)) return;
-    setState(() => _loading = true);
-    try {
-      await ref
-          .read(lockRepositoryProvider)
-          .repairOrphanedAlbumLock(albumId: widget.albumId!, pin: _pin);
-      ref
-          .read(unlockedAlbumsProvider.notifier)
-          .update((s) => {...s, widget.albumId!});
-      if (mounted) _onUnlockSuccess();
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _loading = false;
-          _error = 'Could not set PIN. Try again.';
-          _pin = '';
-        });
-      }
-    }
-  }
-
-  Future<void> _removeAlbumLock() async {
-    if (widget.albumId == null) return;
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Remove album lock?'),
-        content: const Text(
-          'This will remove the PIN lock from this album without opening it.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Remove lock'),
-          ),
-        ],
-      ),
-    );
-    if (confirm != true || !mounted) return;
-    await ref.read(lockRepositoryProvider).unlockAlbum(widget.albumId!);
-    ref.invalidate(albumLockedProvider(widget.albumId!));
-    if (mounted) context.pop(true);
   }
 
   void _onUnlockSuccess() {
@@ -190,19 +105,25 @@ class _PinEntryScreenState extends ConsumerState<PinEntryScreen> {
     }
   }
 
-  Future<void> _biometric() async {
+  Future<void> _useDeviceAuth() async {
     if (!_ready || _loading) return;
-    final bio = ref.read(biometricServiceProvider);
-    if (await bio.authenticate()) {
-      if (widget.albumId != null) {
-        ref
-            .read(unlockedAlbumsProvider.notifier)
-            .update((s) => {...s, widget.albumId!});
-      } else {
-        ref.read(appLockedProvider.notifier).state = false;
-      }
-      if (mounted) _onUnlockSuccess();
+    final ok = await ref
+        .read(biometricServiceProvider)
+        .authenticate(reason: widget.title);
+    if (!ok || !mounted) return;
+    if (widget.albumId != null) {
+      ref
+          .read(unlockedAlbumsProvider.notifier)
+          .update((s) => {...s, widget.albumId!});
     }
+    _onUnlockSuccess();
+  }
+
+  @override
+  void dispose() {
+    _pinController.dispose();
+    _focusNode.dispose();
+    super.dispose();
   }
 
   @override
@@ -211,52 +132,87 @@ class _PinEntryScreenState extends ConsumerState<PinEntryScreen> {
       appBar: AppBar(title: Text(widget.title)),
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Spacer(),
-              PinDots(length: _pin.length),
+              const SizedBox(height: 24),
+              Text(
+                'Enter your ${AppConstants.pinLength}-digit PIN',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 24),
+              GestureDetector(
+                onTap: () => _focusNode.requestFocus(),
+                child: SizedBox(
+                  height: 56,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      ListenableBuilder(
+                        listenable: _pinController,
+                        builder: (_, __) => PinDots(
+                          length: _pinController.text.length,
+                          maxLength: AppConstants.pinLength,
+                        ),
+                      ),
+                      Positioned.fill(
+                        child: Opacity(
+                          opacity: 0,
+                          child: TextField(
+                            controller: _pinController,
+                            focusNode: _focusNode,
+                            autofocus: true,
+                            enabled: _ready && !_loading,
+                            obscureText: true,
+                            keyboardType: TextInputType.number,
+                            maxLength: AppConstants.pinLength,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                            ],
+                            onChanged: _onChanged,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
               if (_error.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Text(
                   _error,
+                  textAlign: TextAlign.center,
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ],
               if (_loading) ...[
-                const SizedBox(height: 24),
-                const CircularProgressIndicator(),
+                const SizedBox(height: 20),
+                const Center(child: CircularProgressIndicator()),
               ],
-              const Spacer(),
-              PinKeypad(
-                enabled: _ready && !_loading,
-                onDigit: _onDigit,
-                onBackspace: _onBackspace,
-                onBiometric: _biometric,
-                showBiometric: _biometricAvailable,
-              ),
-              const SizedBox(height: 16),
-              if (_orphanedLock && widget.albumId != null) ...[
-                FilledButton(
+              const SizedBox(height: 28),
+              ListenableBuilder(
+                listenable: _pinController,
+                builder: (_, __) => FilledButton(
                   onPressed:
-                      _ready && PinService.isValidFormat(_pin) && !_loading
-                      ? _repairOrphanedLock
+                      _ready &&
+                          PinService.isValidFormat(_pinController.text) &&
+                          !_loading
+                      ? _submit
                       : null,
-                  child: const Text('Set PIN & unlock'),
+                  child: const Text('Unlock'),
                 ),
-                const SizedBox(height: 8),
-              ],
-              FilledButton(
-                onPressed: _ready && PinService.isValidFormat(_pin) && !_loading
-                    ? _submit
-                    : null,
-                child: const Text('Unlock'),
               ),
-              if (widget.albumId != null) ...[
-                const SizedBox(height: 8),
-                TextButton(
-                  onPressed: _loading ? null : _removeAlbumLock,
-                  child: const Text('Remove album lock'),
+              if (_deviceAuthAvailable) ...[
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: _ready && !_loading ? _useDeviceAuth : null,
+                  icon: const HugeIcon(
+                    icon: HugeIcons.strokeRoundedFingerprintScan,
+                    size: 20,
+                  ),
+                  label: const Text('Use device lock'),
                 ),
               ],
             ],

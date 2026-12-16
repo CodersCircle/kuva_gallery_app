@@ -21,6 +21,15 @@ class EncryptionService {
   final FlutterSecureStorage _storage;
   final _uuid = const Uuid();
 
+  Future<String> getOrCreateVaultSecret() async {
+    var secret = await _storage.read(key: AppConstants.secureVaultKey);
+    if (secret == null) {
+      secret = _uuid.v4();
+      await _storage.write(key: AppConstants.secureVaultKey, value: secret);
+    }
+    return secret;
+  }
+
   Future<enc.Key> deriveKey(String pin) => _deriveKey(pin);
 
   /// Raw AES key bytes for isolate-safe encrypt/decrypt.

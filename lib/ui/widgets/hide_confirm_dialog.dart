@@ -7,7 +7,7 @@ Future<bool> confirmHideAlbum(BuildContext context, {String? albumName}) {
     builder: (ctx) => AlertDialog(
       title: Text('Hide ${albumName ?? 'this album'}?'),
       content: const Text(
-        'A secure encrypted copy goes to Vault and the album is hidden in Kuva. '
+        'This album will be hidden from Home and moved to Vault. '
         'Your originals stay on the device — nothing is deleted.',
       ),
       actions: [

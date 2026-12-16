@@ -7,8 +7,6 @@ import 'package:go_router/go_router.dart';
 import 'package:photo_manager/photo_manager.dart';
 
 import '../../core/constants/app_constants.dart';
-import '../../core/services/pin_service.dart';
-import '../../core/errors/vault_hide_exception.dart';
 import '../../core/services/album_usage_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/spacing.dart';
@@ -31,42 +29,6 @@ class HomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final albumsAsync = ref.watch(albumsProvider);
-    final appLockOn = ref.watch(appLockEnabledProvider);
-    final isLocked = ref.watch(appLockedProvider);
-
-    if (appLockOn && isLocked) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted) {
-          context.go('/pin-entry', extra: {'onSuccess': '/'});
-        }
-      });
-    }
-
-    ref.listen<AsyncValue<bool>>(forcePinResetProvider, (prev, next) {
-      next.whenData((force) {
-        if (!force || !context.mounted) return;
-        WidgetsBinding.instance.addPostFrameCallback((_) async {
-          if (!context.mounted) return;
-          await showDialog<void>(
-            context: context,
-            barrierDismissible: false,
-            builder: (ctx) => AlertDialog(
-              title: const Text('PIN update required'),
-              content: const Text('Please set a new PIN to continue.'),
-              actions: [
-                FilledButton(
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    context.push('/pin-setup');
-                  },
-                  child: const Text('Set new PIN'),
-                ),
-              ],
-            ),
-          );
-        });
-      });
-    });
 
     final aspectRatio = homeAlbumAspectRatio(MediaQuery.sizeOf(context).width);
 
@@ -222,7 +184,10 @@ class _AlbumCard extends ConsumerWidget {
     context.push('/album/${album.id}', extra: album);
   }
 
-  void _showAlbumMenu(BuildContext context, WidgetRef ref) {
+  Future<void> _showAlbumMenu(BuildContext context, WidgetRef ref) async {
+    final locked = await ref.read(albumLockedProvider(album.id).future);
+    if (!context.mounted) return;
+
     showModalBottomSheet<void>(
       context: context,
       builder: (ctx) => SafeArea(
@@ -247,14 +212,26 @@ class _AlbumCard extends ConsumerWidget {
                 _deleteAll(context, ref);
               },
             ),
-            ListTile(
-              leading: const HugeIcon(icon: HugeIcons.strokeRoundedLock),
-              title: const Text('Lock album'),
-              onTap: () async {
-                Navigator.pop(ctx);
-                await _lockAlbum(context, ref);
-              },
-            ),
+            if (!locked)
+              ListTile(
+                leading: const HugeIcon(icon: HugeIcons.strokeRoundedLock),
+                title: const Text('Lock album'),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  await _lockAlbum(context, ref);
+                },
+              )
+            else
+              ListTile(
+                leading: const HugeIcon(
+                  icon: HugeIcons.strokeRoundedSquareUnlock02,
+                ),
+                title: const Text('Remove album lock'),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  await _removeAlbumLock(context, ref);
+                },
+              ),
           ],
         ),
       ),
@@ -309,17 +286,18 @@ class _AlbumCard extends ConsumerWidget {
   }
 
   Future<void> _lockAlbum(BuildContext context, WidgetRef ref) async {
-    final pin = await _askPin(
-      context,
-      title: 'Set album PIN',
-      subtitle: 'Enter a 4-digit PIN to lock this album',
-    );
-    if (pin == null || !PinService.isValidFormat(pin)) return;
+    final hasPin = await ref.read(pinServiceProvider).isPinSet();
+    if (!hasPin) {
+      if (!context.mounted) return;
+      final created = await context.push<bool>('/pin-setup');
+      if (created != true) return;
+    }
 
     try {
-      await ref
-          .read(lockRepositoryProvider)
-          .lockAlbum(albumId: album.id, pin: pin);
+      await ref.read(lockRepositoryProvider).lockAlbum(albumId: album.id);
+      ref
+          .read(unlockedAlbumsProvider.notifier)
+          .update((s) => {...s}..remove(album.id));
       ref.invalidate(albumLockedProvider(album.id));
       if (context.mounted) {
         ScaffoldMessenger.of(
@@ -335,86 +313,46 @@ class _AlbumCard extends ConsumerWidget {
     }
   }
 
+  /// Removing a folder lock always requires unlocking with the PIN first.
+  Future<void> _removeAlbumLock(BuildContext context, WidgetRef ref) async {
+    final unlocked = ref.read(unlockedAlbumsProvider);
+    if (!unlocked.contains(album.id)) {
+      if (!context.mounted) return;
+      final verified = await context.push<bool>(
+        '/pin-entry',
+        extra: {
+          'title': 'Unlock ${album.name}',
+          'albumId': album.id,
+          'popOnSuccess': true,
+        },
+      );
+      if (verified != true) return;
+    }
+
+    await ref.read(lockRepositoryProvider).unlockAlbum(album.id);
+    ref
+        .read(unlockedAlbumsProvider.notifier)
+        .update((s) => {...s}..remove(album.id));
+    ref.invalidate(albumLockedProvider(album.id));
+    if (context.mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Album lock removed')));
+    }
+  }
+
   Future<void> _hideAlbum(BuildContext context, WidgetRef ref) async {
     final confirm = await confirmHideAlbum(context, albumName: album.name);
     if (!confirm || !context.mounted) return;
 
-    final pin = await _askPin(context);
-    if (pin == null) return;
-    if (!context.mounted) return;
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => const AlertDialog(
-        title: Text('Hiding album…'),
-        content: LinearProgressIndicator(),
-      ),
-    );
-    try {
-      await ref.read(vaultRepositoryProvider).hideAlbum(album: album, pin: pin);
-      ref.invalidate(albumsProvider);
-      ref.invalidate(hiddenAssetIdsProvider);
-      if (context.mounted) {
-        Navigator.pop(context);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Album hidden in Vault — originals kept on your device',
-            ),
-          ),
-        );
-      }
-    } catch (e) {
-      if (context.mounted) {
-        Navigator.pop(context);
-        final message = e is VaultHideException
-            ? e.message
-            : 'Hide failed — your original photos were not touched';
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(message)));
-      }
+    await ref.read(vaultRepositoryProvider).hideAlbumWithoutPin(album);
+    ref.invalidate(albumsProvider);
+    ref.invalidate(hiddenAlbumsProvider);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('"${album.name}" hidden in Vault')),
+      );
     }
-  }
-
-  Future<String?> _askPin(
-    BuildContext context, {
-    String title = 'Enter PIN to hide',
-    String? subtitle,
-  }) async {
-    final controller = TextEditingController();
-    return showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (subtitle != null) ...[
-              Text(subtitle),
-              const SizedBox(height: 12),
-            ],
-            TextField(
-              controller: controller,
-              keyboardType: TextInputType.number,
-              obscureText: true,
-              maxLength: AppConstants.pinLength,
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, controller.text),
-            child: const Text('Confirm'),
-          ),
-        ],
-      ),
-    );
   }
 }
 

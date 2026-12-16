@@ -6,13 +6,11 @@ class AppConstants {
   static const String vaultDirName = 'vault';
 
   // SharedPreferences keys
-  static const String prefAppLockEnabled = 'app_lock_enabled';
   static const String prefAlbumGridColumns = 'album_grid_columns';
   static const String prefThemeMode = 'theme_mode';
   static const String prefDataSaver = 'data_saver';
   static const String prefWifiOnlyBackup = 'wifi_only_backup';
   static const String prefBackupVault = 'backup_vault';
-  static const String prefLockTimeoutMinutes = 'lock_timeout_minutes';
   static const String prefBiometricEnabled = 'biometric_enabled';
   static const String prefMergeAllAlbums = 'merge_all_albums';
   static const String prefLastSyncTime = 'last_sync_time';
@@ -27,17 +25,18 @@ class AppConstants {
   static const String securePinSalt = 'pin_salt';
   static const String secureEncryptionSalt = 'encryption_salt';
   static const String securePinSet = 'pin_set';
+  static const String secureVaultKey = 'vault_internal_key';
 
   // Grid limits (home is fixed at 3 columns)
   static const int homeGridColumns = 3;
   static const int albumGridMin = 2;
   static const int albumGridMax = 10;
 
-  // PIN — new PINs are 6 digits; older 4-digit ones still unlock.
-  static const int pinLength = 6;
+  // Unified 4-digit PIN for folder lock & vault fallback.
+  static const int pinLength = 4;
   static const int pinMinLength = 4;
-  static const int pinMaxLength = 6;
-  static const int currentPinSchemaVersion = 2;
+  static const int pinMaxLength = 4;
+  static const int currentPinSchemaVersion = 3;
 
   // Upload queue
   static const int maxUploadRetries = 5;

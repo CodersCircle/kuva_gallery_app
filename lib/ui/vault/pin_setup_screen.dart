@@ -8,7 +8,7 @@ import '../../core/constants/app_constants.dart';
 import '../../providers/app_providers.dart';
 import 'widgets/pin_keypad.dart';
 
-/// First-launch PIN setup screen.
+/// Unified 4-digit PIN setup screen using the device numeric keyboard.
 class PinSetupScreen extends ConsumerStatefulWidget {
   const PinSetupScreen({super.key});
 
@@ -19,7 +19,8 @@ class PinSetupScreen extends ConsumerStatefulWidget {
 class _PinSetupScreenState extends ConsumerState<PinSetupScreen> {
   final _pinController = TextEditingController();
   final _confirmController = TextEditingController();
-  var _enableBiometric = false;
+  final _pinFocus = FocusNode();
+  final _confirmFocus = FocusNode();
   var _error = '';
 
   Future<void> _save() async {
@@ -38,15 +39,11 @@ class _PinSetupScreenState extends ConsumerState<PinSetupScreen> {
     try {
       await ref.read(pinServiceProvider).setPin(pin);
       final prefs = await SharedPreferences.getInstance();
-      if (_enableBiometric) {
-        await prefs.setBool(AppConstants.prefBiometricEnabled, true);
-      }
       await prefs.setInt(
         AppConstants.prefPinSchemaVersion,
         AppConstants.currentPinSchemaVersion,
       );
       await prefs.setBool(AppConstants.prefForcePinReset, false);
-      ref.read(appLockedProvider.notifier).state = false;
       ref.invalidate(pinSetupProvider);
       if (mounted) context.pop(true);
     } catch (e) {
@@ -57,48 +54,43 @@ class _PinSetupScreenState extends ConsumerState<PinSetupScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Set up PIN')),
+      appBar: AppBar(title: const Text('Set 4-digit PIN')),
       body: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Create a ${AppConstants.pinLength}-digit PIN to protect your gallery and vault.',
+              'Create a single ${AppConstants.pinLength}-digit PIN for locked folders.',
             ),
             const SizedBox(height: 24),
             _PinField(
               label: 'PIN',
               controller: _pinController,
+              focusNode: _pinFocus,
               autofocus: true,
+              onCompleted: () => _confirmFocus.requestFocus(),
             ),
             const SizedBox(height: 20),
-            _PinField(label: 'Confirm PIN', controller: _confirmController),
+            _PinField(
+              label: 'Confirm PIN',
+              controller: _confirmController,
+              focusNode: _confirmFocus,
+              onCompleted: _save,
+            ),
             const SizedBox(height: 12),
             if (_error.isNotEmpty)
               Text(
                 _error,
+                textAlign: TextAlign.center,
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
-            const SizedBox(height: 12),
-            Card(
-              margin: EdgeInsets.zero,
-              elevation: 0,
-              child: SwitchListTile(
-                title: const Text(
-                  'Enable biometric unlock',
-                  style: TextStyle(fontSize: 14),
-                ),
-                value: _enableBiometric,
-                onChanged: (v) => setState(() => _enableBiometric = v),
-              ),
-            ),
             const Spacer(),
             SafeArea(
               top: false,
               child: FilledButton(
                 onPressed: _save,
-                child: const Text('Continue'),
+                child: const Text('Save PIN'),
               ),
             ),
           ],
@@ -111,21 +103,27 @@ class _PinSetupScreenState extends ConsumerState<PinSetupScreen> {
   void dispose() {
     _pinController.dispose();
     _confirmController.dispose();
+    _pinFocus.dispose();
+    _confirmFocus.dispose();
     super.dispose();
   }
 }
 
-/// Six boxes drawn over an invisible number field.
+/// Four squircle boxes over an invisible numeric-only device keyboard field.
 class _PinField extends StatelessWidget {
   const _PinField({
     required this.label,
     required this.controller,
+    required this.focusNode,
     this.autofocus = false,
+    this.onCompleted,
   });
 
   final String label;
   final TextEditingController controller;
+  final FocusNode focusNode;
   final bool autofocus;
+  final VoidCallback? onCompleted;
 
   @override
   Widget build(BuildContext context) {
@@ -135,28 +133,43 @@ class _PinField extends StatelessWidget {
         children: [
           Text(label),
           const SizedBox(height: 8),
-          SizedBox(
-            height: 48,
-            child: Stack(
-              children: [
-                ListenableBuilder(
-                  listenable: controller,
-                  builder: (_, __) => PinDots(length: controller.text.length),
-                ),
-                Positioned.fill(
-                  child: Opacity(
-                    opacity: 0,
-                    child: TextField(
-                      controller: controller,
-                      autofocus: autofocus,
-                      obscureText: true,
-                      keyboardType: TextInputType.number,
+          GestureDetector(
+            onTap: () => focusNode.requestFocus(),
+            child: SizedBox(
+              height: 52,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  ListenableBuilder(
+                    listenable: controller,
+                    builder: (_, __) => PinDots(
+                      length: controller.text.length,
                       maxLength: AppConstants.pinLength,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                     ),
                   ),
-                ),
-              ],
+                  Positioned.fill(
+                    child: Opacity(
+                      opacity: 0,
+                      child: TextField(
+                        controller: controller,
+                        focusNode: focusNode,
+                        autofocus: autofocus,
+                        obscureText: true,
+                        keyboardType: TextInputType.number,
+                        maxLength: AppConstants.pinLength,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        onChanged: (v) {
+                          if (v.length == AppConstants.pinLength) {
+                            onCompleted?.call();
+                          }
+                        },
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],

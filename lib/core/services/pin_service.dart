@@ -14,8 +14,7 @@ class PinService {
   final FlutterSecureStorage _storage;
 
   static bool isValidFormat(String pin) {
-    return (pin.length == AppConstants.pinMinLength ||
-            pin.length == AppConstants.pinLength) &&
+    return pin.length == AppConstants.pinLength &&
         RegExp(r'^\d+$').hasMatch(pin);
   }
 

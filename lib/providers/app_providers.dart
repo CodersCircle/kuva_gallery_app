@@ -12,7 +12,6 @@ import '../core/services/thumbnail_prefetch_service.dart';
 import '../core/services/biometric_service.dart';
 import '../core/services/encryption_service.dart';
 import '../core/services/hidden_albums_store.dart';
-import '../core/services/pin_migration_service.dart';
 import '../core/services/pin_service.dart';
 import '../data/datasources/isar_database.dart';
 import '../data/datasources/photo_manager_datasource.dart';
@@ -102,6 +101,21 @@ final albumsProvider = FutureProvider<List<AlbumModel>>((ref) async {
   return [...albums.where(isCamera), ...albums.where((a) => !isCamera(a))];
 });
 
+/// Hidden albums shown inside Vault.
+final hiddenAlbumsProvider = FutureProvider<List<AlbumModel>>((ref) async {
+  ref.watch(mediaRevisionProvider);
+  final repo = ref.watch(albumRepositoryProvider);
+  final datasource = ref.watch(photoDatasourceProvider);
+  final permission = await datasource.requestPermission();
+  if (!permission.hasAccess) return [];
+  final hiddenAlbumIds = await ref
+      .watch(hiddenAlbumsStoreProvider)
+      .getHiddenAlbumIds();
+  if (hiddenAlbumIds.isEmpty) return [];
+  final albums = await repo.getAlbums();
+  return albums.where((a) => hiddenAlbumIds.contains(a.id)).toList();
+});
+
 /// Kicks off low-priority background thumbnail warming after albums load.
 void _scheduleThumbnailWarm(List<AlbumModel> albums) {
   unawaited(ThumbnailPrefetchService.instance.warmAlbumsInBackground(albums));
@@ -118,6 +132,15 @@ final albumCoverProvider = FutureProvider.family<Uint8List?, String>((
     if (a.id == albumId) {
       album = a;
       break;
+    }
+  }
+  if (album == null) {
+    final hidden = await ref.watch(hiddenAlbumsProvider.future);
+    for (final a in hidden) {
+      if (a.id == albumId) {
+        album = a;
+        break;
+      }
     }
   }
   if (album == null || album.assetCount == 0) return null;
@@ -138,32 +161,6 @@ final albumSizeProvider = FutureProvider.family<int, AlbumModel>((
   return ref.watch(albumRepositoryProvider).getAlbumSize(album);
 });
 
-// ── App lock (opt-in via Settings) ─────────────────────────────────────────
-
-final appLockEnabledProvider =
-    StateNotifierProvider<AppLockEnabledNotifier, bool>((ref) {
-      return AppLockEnabledNotifier();
-    });
-
-class AppLockEnabledNotifier extends StateNotifier<bool> {
-  AppLockEnabledNotifier() : super(false) {
-    _load();
-  }
-
-  Future<void> _load() async {
-    final prefs = await SharedPreferences.getInstance();
-    state = prefs.getBool(AppConstants.prefAppLockEnabled) ?? false;
-  }
-
-  Future<void> setEnabled(bool enabled) async {
-    state = enabled;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(AppConstants.prefAppLockEnabled, enabled);
-  }
-}
-
-/// Only true when app lock is enabled AND user hasn't unlocked this session.
-final appLockedProvider = StateProvider<bool>((ref) => false);
 // ── Album grid density (pinch-to-zoom, persisted per album) ──────────────────
 
 final albumGridColumnsProvider =
@@ -194,11 +191,6 @@ class AlbumGridNotifier extends StateNotifier<int> {
 }
 
 final unlockedAlbumsProvider = StateProvider<Set<String>>((ref) => {});
-
-final lockTimeoutProvider = FutureProvider<int>((ref) async {
-  final prefs = await SharedPreferences.getInstance();
-  return prefs.getInt(AppConstants.prefLockTimeoutMinutes) ?? 5;
-});
 
 // ── Upload queue ───────────────────────────────────────────────────────────
 
@@ -260,10 +252,6 @@ class AppThemeModeNotifier extends StateNotifier<AppThemeMode> {
 
 final pinSetupProvider = FutureProvider<bool>((ref) async {
   return ref.watch(pinServiceProvider).isPinSet();
-});
-
-final forcePinResetProvider = FutureProvider<bool>((ref) async {
-  return PinMigrationService().shouldForcePinReset();
 });
 
 // ── Album sort ─────────────────────────────────────────────────────────────

@@ -17,7 +17,7 @@ class SettingsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final appLockOn = ref.watch(appLockEnabledProvider);
+    final pinSetAsync = ref.watch(pinSetupProvider);
     final sortMode = ref.watch(albumSortModeProvider);
     final autoPlayNext = ref.watch(autoPlayNextVideoProvider);
 
@@ -92,50 +92,40 @@ class SettingsScreen extends ConsumerWidget {
             icon: HugeIcons.strokeRoundedShield01,
           ),
           _Group([
-            SwitchListTile(
-              secondary: HugeIcon(
+            ListTile(
+              leading: HugeIcon(
                 icon: HugeIcons.strokeRoundedLock,
                 color: KuvaColors.primaryViolet,
               ),
-              title: const Text('Enable App Lock'),
-              subtitle: const Text('Require PIN when opening the app'),
-              value: appLockOn,
-              onChanged: (v) async {
-                if (v) {
-                  final hasPin = await ref.read(pinServiceProvider).isPinSet();
-                  if (!hasPin && context.mounted) {
-                    final created = await context.push<bool>('/pin-setup');
-                    if (created != true) return;
-                  }
+              title: Text(
+                pinSetAsync.valueOrNull == true
+                    ? 'Change folder lock PIN'
+                    : 'Set 4-digit folder lock PIN',
+              ),
+              subtitle: const Text(
+                'Single 4-digit PIN used for locked folders',
+              ),
+              trailing: const HugeIcon(
+                icon: HugeIcons.strokeRoundedArrowRight01,
+              ),
+              onTap: () async {
+                final hasPin = await ref.read(pinServiceProvider).isPinSet();
+                if (hasPin && context.mounted) {
+                  final verified = await context.push<bool>(
+                    '/pin-entry',
+                    extra: {
+                      'title': 'Verify current PIN',
+                      'popOnSuccess': true,
+                    },
+                  );
+                  if (verified != true) return;
                 }
-                await ref.read(appLockEnabledProvider.notifier).setEnabled(v);
-                if (!v) {
-                  ref.read(appLockedProvider.notifier).state = false;
+                if (context.mounted) {
+                  await context.push<bool>('/pin-setup');
+                  ref.invalidate(pinSetupProvider);
                 }
               },
             ),
-            if (appLockOn) ...[
-              ListTile(
-                leading: HugeIcon(
-                  icon: HugeIcons.strokeRoundedTimer01,
-                  color: KuvaColors.primaryViolet,
-                ),
-                title: const Text('Lock timeout'),
-                subtitle: const Text('Minutes of inactivity before re-lock'),
-                trailing: const _LockTimeoutSelector(),
-              ),
-              ListTile(
-                title: const Text('Lock now'),
-                leading: HugeIcon(
-                  icon: HugeIcons.strokeRoundedLock,
-                  color: KuvaColors.primaryViolet,
-                ),
-                onTap: () {
-                  ref.read(appLockedProvider.notifier).state = true;
-                  Navigator.pop(context);
-                },
-              ),
-            ],
           ]),
           const _SectionHeader('Backup', icon: HugeIcons.strokeRoundedCloud),
           _Group([
@@ -340,50 +330,6 @@ class _TogglePrefState extends State<_TogglePref> {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setBool(widget.prefKey, v);
         setState(() => _value = v);
-      },
-    );
-  }
-}
-
-class _LockTimeoutSelector extends StatefulWidget {
-  const _LockTimeoutSelector();
-
-  @override
-  State<_LockTimeoutSelector> createState() => _LockTimeoutSelectorState();
-}
-
-class _LockTimeoutSelectorState extends State<_LockTimeoutSelector> {
-  int _minutes = 5;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    final prefs = await SharedPreferences.getInstance();
-    setState(() {
-      _minutes = prefs.getInt(AppConstants.prefLockTimeoutMinutes) ?? 5;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return DropdownButton<int>(
-      value: _minutes,
-      items: [
-        1,
-        5,
-        15,
-        30,
-        60,
-      ].map((m) => DropdownMenuItem(value: m, child: Text('$m min'))).toList(),
-      onChanged: (v) async {
-        if (v == null) return;
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setInt(AppConstants.prefLockTimeoutMinutes, v);
-        setState(() => _minutes = v);
       },
     );
   }

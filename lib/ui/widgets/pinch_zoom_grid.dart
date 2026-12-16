@@ -39,11 +39,10 @@ class _PinchZoomGridState extends State<PinchZoomGrid> {
         if (_accumulatedDelta.abs() < 0.22) return;
         final pinchIn = _accumulatedDelta < 0;
         _accumulatedDelta = 0;
-        final next = pinchIn
-            ? widget.columns + 1
-            : widget.columns - 1;
-        final clamped =
-            next.clamp(widget.minColumns, widget.maxColumns).toInt();
+        final next = pinchIn ? widget.columns + 1 : widget.columns - 1;
+        final clamped = next
+            .clamp(widget.minColumns, widget.maxColumns)
+            .toInt();
         if (clamped != widget.columns) widget.onColumnsChanged(clamped);
       },
       child: widget.child,

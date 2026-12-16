@@ -51,8 +51,7 @@ class _AppLockObserverState extends ConsumerState<AppLockObserver>
     final prefs = await SharedPreferences.getInstance();
     final minutes = prefs.getInt(AppConstants.prefLockTimeoutMinutes) ?? 5;
     if (_lastActive != null &&
-        DateTime.now().difference(_lastActive!) >
-            Duration(minutes: minutes)) {
+        DateTime.now().difference(_lastActive!) > Duration(minutes: minutes)) {
       ref.read(appLockedProvider.notifier).state = true;
     }
     _lastActive = DateTime.now();

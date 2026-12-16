@@ -16,7 +16,7 @@ import 'encryption_compute.dart';
 /// All platform-channel work stays on the main isolate.
 class EncryptionService {
   EncryptionService({FlutterSecureStorage? storage})
-      : _storage = storage ?? const FlutterSecureStorage();
+    : _storage = storage ?? const FlutterSecureStorage();
 
   final FlutterSecureStorage _storage;
   final _uuid = const Uuid();
@@ -39,10 +39,7 @@ class EncryptionService {
     var salt = await _storage.read(key: AppConstants.secureEncryptionSalt);
     if (salt == null) {
       salt = _uuid.v4();
-      await _storage.write(
-        key: AppConstants.secureEncryptionSalt,
-        value: salt,
-      );
+      await _storage.write(key: AppConstants.secureEncryptionSalt, value: salt);
     }
     return salt;
   }
@@ -76,10 +73,7 @@ class EncryptionService {
     final iv = enc.IV(bytes.sublist(0, 16));
     final ciphertext = bytes.sublist(16);
     final encrypter = enc.Encrypter(enc.AES(key, mode: enc.AESMode.cbc));
-    final decrypted = encrypter.decryptBytes(
-      enc.Encrypted(ciphertext),
-      iv: iv,
-    );
+    final decrypted = encrypter.decryptBytes(enc.Encrypted(ciphertext), iv: iv);
 
     final tempFile = File(
       p.join(Directory.systemTemp.path, 'kuva_dec_${_uuid.v4()}'),

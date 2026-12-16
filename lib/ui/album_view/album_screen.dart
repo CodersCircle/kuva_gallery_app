@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:hugeicons/hugeicons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -10,6 +12,7 @@ import '../../core/errors/vault_hide_exception.dart';
 import '../../core/services/share_service.dart';
 import '../../core/services/thumbnail_prefetch_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/colors.dart';
 import '../../core/theme/spacing.dart';
 import '../../data/datasources/photo_manager_datasource.dart';
 import '../../domain/models/album_model.dart';
@@ -17,6 +20,7 @@ import '../../domain/models/media_asset.dart';
 import '../../providers/app_providers.dart';
 import '../widgets/locked_album_placeholder.dart';
 import '../widgets/cached_asset_thumbnail.dart';
+import '../widgets/delete_to_bin.dart';
 import '../widgets/glass_app_bar.dart';
 import '../widgets/hide_confirm_dialog.dart';
 import '../widgets/pinch_zoom_grid.dart';
@@ -41,12 +45,17 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
   var _page = 0;
   var _loading = false;
   var _hasMore = true;
+  var _loadFailed = false;
   var _selectionMode = false;
   late AnimationController _zoomAnim;
   double _displayColumns = 4;
   int? _openStartedMs;
   var _loggedFirstFrame = false;
   var _lastPrefetchedIndex = -1;
+  int? _dragAnchor;
+  var _dragMoved = false;
+  var _anchorWasSelected = false;
+  var _beforeDrag = <String>{};
 
   @override
   void initState() {
@@ -66,8 +75,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
   }
 
   Future<void> _verifyAccessAndLoad() async {
-    final locked =
-        await ref.read(albumLockedProvider(widget.album.id).future);
+    final locked = await ref.read(albumLockedProvider(widget.album.id).future);
     final unlocked = ref.read(unlockedAlbumsProvider);
     if (!AlbumAccessGuard.canNavigate(
       isLocked: locked,
@@ -117,22 +125,31 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
   Future<void> _loadMore() async {
     if (_loading || !_hasMore) return;
     _loading = true;
-    final pageResult = await _datasource.getAssetsPaged(
-      albumPath: widget.album.assetPath,
-      albumId: widget.album.id,
-      page: _page,
-    );
-    final hiddenIds = await ref.read(hiddenAssetIdsProvider.future);
-    final visible = pageResult.items
-        .where((a) => !hiddenIds.contains(a.id))
-        .toList();
-    if (!mounted) return;
-    setState(() {
-      _assets.addAll(visible);
-      _page++;
-      _hasMore = pageResult.hasMore;
+    try {
+      final pageResult = await _datasource.getAssetsPaged(
+        albumPath: widget.album.assetPath,
+        albumId: widget.album.id,
+        page: _page,
+      );
+      final hiddenIds = await ref.read(hiddenAssetIdsProvider.future);
+      final visible = pageResult.items
+          .where((a) => !hiddenIds.contains(a.id))
+          .toList();
+      if (!mounted) return;
+      setState(() {
+        _assets.addAll(visible);
+        _page++;
+        _hasMore = pageResult.hasMore;
+        _loadFailed = false;
+      });
+    } catch (e) {
+      // Reset state so the shimmer doesn't spin forever; retry on tap/scroll.
+      if (mounted) setState(() => _loadFailed = true);
+      return;
+    } finally {
       _loading = false;
-    });
+    }
+    _fillViewportIfNeeded();
 
     if (!_loggedFirstFrame && _openStartedMs != null && _page == 1) {
       _loggedFirstFrame = true;
@@ -140,9 +157,125 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       if (kDebugMode) {
         debugPrint(
           'AlbumScreen: first batch ready in ${elapsed}ms '
-          '(${pageResult.items.length} assets, album=${widget.album.name})',
+          '(${_assets.length} assets, album=${widget.album.name})',
         );
       }
+    }
+  }
+
+  /// Dense grids (8-10 columns) may not scroll after page 1 — keep loading.
+  void _fillViewportIfNeeded() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _loading || !_hasMore || _loadFailed) return;
+      if (_scrollController.hasClients &&
+          _scrollController.position.maxScrollExtent <= 0) {
+        _loadMore();
+      }
+    });
+  }
+
+  /// Reload the pages already shown, after photos are added or removed.
+  Future<void> _reload() async {
+    if (_loading || _page == 0) return;
+    _loading = true;
+    try {
+      final hidden = await ref.read(hiddenAssetIdsProvider.future);
+      final fresh = <MediaAsset>[];
+      var more = true;
+      var page = 0;
+      while (page < _page && more) {
+        final result = await _datasource.getAssetsPaged(
+          albumPath: widget.album.assetPath,
+          albumId: widget.album.id,
+          page: page++,
+        );
+        fresh.addAll(result.items.where((a) => !hidden.contains(a.id)));
+        more = result.hasMore;
+      }
+      if (!mounted) return;
+      setState(() {
+        _assets
+          ..clear()
+          ..addAll(fresh);
+        _page = page;
+        _hasMore = more;
+        _selected.retainAll(fresh.map((a) => a.id).toSet());
+      });
+    } catch (e) {
+      debugPrint('Album reload failed: $e');
+    } finally {
+      _loading = false;
+    }
+  }
+
+  /// Index of the tile under the finger.
+  int? _tileAt(Offset position) {
+    final result = HitTestResult();
+    WidgetsBinding.instance.hitTestInView(
+      result,
+      position,
+      View.of(context).viewId,
+    );
+    for (final entry in result.path) {
+      final target = entry.target;
+      if (target is RenderMetaData && target.metaData is int) {
+        return target.metaData as int;
+      }
+    }
+    return null;
+  }
+
+  void _startDragSelect(int index) {
+    final id = _assets[index].id;
+    _dragAnchor = index;
+    _dragMoved = false;
+    _anchorWasSelected = _selected.contains(id);
+    _beforeDrag = {..._selected};
+    setState(() {
+      _selectionMode = true;
+      _selected.add(id);
+    });
+  }
+
+  /// Selects everything between the first tile and the one under the finger.
+  void _dragSelect(Offset position) {
+    final anchor = _dragAnchor;
+    if (anchor == null) return;
+    final height = MediaQuery.sizeOf(context).height;
+    if (_scrollController.hasClients) {
+      final step = position.dy > height - 100
+          ? 24.0
+          : position.dy < 140
+          ? -24.0
+          : 0.0;
+      if (step != 0) {
+        _scrollController.jumpTo(
+          (_scrollController.offset + step).clamp(
+            0.0,
+            _scrollController.position.maxScrollExtent,
+          ),
+        );
+      }
+    }
+    final index = _tileAt(position);
+    if (index == null || index >= _assets.length) return;
+    if (index != anchor) _dragMoved = true;
+    final from = index < anchor ? index : anchor;
+    final to = index < anchor ? anchor : index;
+    setState(() {
+      _selected
+        ..clear()
+        ..addAll(_beforeDrag)
+        ..addAll(_assets.sublist(from, to + 1).map((a) => a.id));
+    });
+  }
+
+  /// Long-press on an already selected tile, without dragging, offers hide.
+  void _endDragSelect() {
+    final anchor = _dragAnchor;
+    _dragAnchor = null;
+    if (anchor != null && !_dragMoved && _anchorWasSelected) {
+      _hideAsset(_assets[anchor]);
     }
   }
 
@@ -177,21 +310,33 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       _toggleSelection(asset);
       return;
     }
-    context.push(
-      '/viewer',
-      extra: {'assets': _assets, 'index': index},
-    );
+    context.push('/viewer', extra: {'assets': _assets, 'index': index});
   }
 
-  void _onTileLongPress(MediaAsset asset) {
-    if (!_selectionMode) {
-      setState(() {
-        _selectionMode = true;
-        _selected.add(asset.id);
-      });
-      return;
+  /// Loads the remaining pages first, so "all" means the whole album.
+  Future<void> _selectAll() async {
+    while (mounted && _hasMore && !_loadFailed) {
+      if (_loading) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      } else {
+        await _loadMore();
+      }
     }
-    _hideAsset(asset);
+    if (mounted && _selectionMode) {
+      setState(() => _selected.addAll(_assets.map((a) => a.id)));
+    }
+  }
+
+  Future<void> _deleteSelected() async {
+    final entities = _assets
+        .where((a) => _selected.contains(a.id))
+        .map((a) => a.entity)
+        .toList();
+    final moved = await deleteToBin(context, entities);
+    if (moved.isEmpty || !mounted) return;
+    setState(() => _assets.removeWhere((a) => moved.contains(a.id)));
+    _exitSelection();
+    ref.invalidate(albumsProvider);
   }
 
   Future<void> _shareSelected() async {
@@ -205,6 +350,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<int>(mediaRevisionProvider, (_, __) => _reload());
     final columns = ref.watch(albumGridColumnsProvider(widget.album.id));
     if (_displayColumns.round() != columns) {
       _displayColumns = columns.toDouble();
@@ -215,12 +361,14 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       extendBodyBehindAppBar: true,
       appBar: GlassAppBar(
         title: Text(
-          _selectionMode
-              ? '${_selected.length} selected'
-              : widget.album.name,
+          _selectionMode ? '${_selected.length} selected' : widget.album.name,
         ),
         leading: IconButton(
-          icon: Icon(_selectionMode ? Icons.close : Icons.arrow_back),
+          icon: HugeIcon(
+            icon: _selectionMode
+                ? HugeIcons.strokeRoundedCancel01
+                : HugeIcons.strokeRoundedArrowLeft01,
+          ),
           onPressed: () {
             if (_selectionMode) {
               _exitSelection();
@@ -231,14 +379,22 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
         ),
         actions: [
           if (_selectionMode)
+            TextButton(onPressed: _selectAll, child: const Text('Select all')),
+          if (_selectionMode)
             IconButton(
-              icon: const Icon(Icons.share_outlined),
+              icon: const HugeIcon(icon: HugeIcons.strokeRoundedDelete02),
+              tooltip: 'Delete selected',
+              onPressed: _selected.isEmpty ? null : _deleteSelected,
+            ),
+          if (_selectionMode)
+            IconButton(
+              icon: const HugeIcon(icon: HugeIcons.strokeRoundedShare08),
               tooltip: 'Share selected',
               onPressed: _selected.isEmpty ? null : _shareSelected,
             )
           else
             IconButton(
-              icon: const Icon(Icons.visibility_off_outlined),
+              icon: const HugeIcon(icon: HugeIcons.strokeRoundedViewOffSlash),
               tooltip: 'Hide album',
               onPressed: () => _hideSelected(context),
             ),
@@ -261,7 +417,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
               controller: _scrollController,
               addAutomaticKeepAlives: false,
               addRepaintBoundaries: true,
-              cacheExtent: viewportHeight * 1.5,
+              cacheExtent: viewportHeight * 0.5,
               padding: const EdgeInsets.all(AppSpacing.xs),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: columns,
@@ -269,54 +425,58 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
                 mainAxisSpacing: 2,
                 childAspectRatio: 1,
               ),
-              itemCount: _assets.length + (_hasMore ? 1 : 0),
+              itemCount: _assets.length + (_hasMore && !_loadFailed ? 1 : 0),
               itemBuilder: (context, index) {
                 if (index >= _assets.length) {
                   return const ShimmerBox(borderRadius: AppTheme.tileRadius);
                 }
                 final asset = _assets[index];
                 final selected = _selected.contains(asset.id);
-                return GestureDetector(
-                  onTap: () => _onTileTap(asset, index),
-                  onLongPress: () => _onTileLongPress(asset),
-                  child: DecoratedBox(
-                    position: DecorationPosition.foreground,
-                    decoration: selected
-                        ? ShapeDecoration(
-                            shape: RoundedSuperellipseBorder(
-                              borderRadius: BorderRadius.circular(
-                                AppTheme.tileRadius,
+                return MetaData(
+                  metaData: index,
+                  behavior: HitTestBehavior.opaque,
+                  child: GestureDetector(
+                    onTap: () => _onTileTap(asset, index),
+                    onLongPressStart: (_) => _startDragSelect(index),
+                    onLongPressMoveUpdate: (d) => _dragSelect(d.globalPosition),
+                    onLongPressEnd: (_) => _endDragSelect(),
+                    child: DecoratedBox(
+                      position: DecorationPosition.foreground,
+                      decoration: selected
+                          ? ShapeDecoration(
+                              shape: RoundedSuperellipseBorder(
+                                borderRadius: BorderRadius.circular(
+                                  AppTheme.tileRadius,
+                                ),
+                                side: BorderSide(
+                                  color: KuvaColors.primaryViolet,
+                                  width: 3,
+                                ),
                               ),
-                              side: BorderSide(
-                                color: Theme.of(context).colorScheme.primary,
-                                width: 3,
-                              ),
-                            ),
-                          )
-                        : const BoxDecoration(),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        CachedAssetThumbnail(
-                          asset: asset.entity,
-                          columns: columns,
-                          isVideo: asset.isVideo,
-                        ),
-                        if (_selectionMode)
-                          Positioned(
-                            top: 4,
-                            right: 4,
-                            child: Icon(
-                              selected
-                                  ? Icons.check_circle
-                                  : Icons.circle_outlined,
-                              color: selected
-                                  ? Theme.of(context).colorScheme.primary
-                                  : Colors.white70,
-                              size: 22,
-                            ),
+                            )
+                          : const BoxDecoration(),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          CachedAssetThumbnail(
+                            asset: asset.entity,
+                            columns: columns,
+                            isVideo: asset.isVideo,
                           ),
-                      ],
+                          if (_selectionMode)
+                            Positioned(
+                              top: 4,
+                              right: 4,
+                              child: HugeIcon(
+                                icon: selected
+                                    ? HugeIcons.strokeRoundedCheckmarkCircle02
+                                    : HugeIcons.strokeRoundedCircle,
+                                color: KuvaColors.primaryViolet,
+                                size: 22,
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 );
@@ -335,7 +495,9 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
     final pin = await _askPin(context);
     if (pin == null) return;
     try {
-      await ref.read(vaultRepositoryProvider).hideAsset(
+      await ref
+          .read(vaultRepositoryProvider)
+          .hideAsset(
             entity: asset.entity,
             albumId: widget.album.id,
             albumName: widget.album.name,
@@ -359,16 +521,18 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
         final message = e is VaultHideException
             ? e.message
             : 'Hide failed — your original photo was not touched';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(message)),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(message)));
       }
     }
   }
 
   Future<void> _hideSelected(BuildContext context) async {
-    final confirm =
-        await confirmHideAlbum(context, albumName: widget.album.name);
+    final confirm = await confirmHideAlbum(
+      context,
+      albumName: widget.album.name,
+    );
     if (!confirm) return;
 
     final pin = await _askPin(context);
@@ -383,17 +547,16 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       ),
     );
     try {
-      await ref.read(vaultRepositoryProvider).hideAlbum(
-            album: widget.album,
-            pin: pin,
-          );
+      await ref
+          .read(vaultRepositoryProvider)
+          .hideAlbum(album: widget.album, pin: pin);
       ref.invalidate(albumsProvider);
       if (mounted) {
         Navigator.pop(context);
         context.pop();
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Album hidden')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Album hidden')));
       }
     } catch (e) {
       if (mounted) {
@@ -401,9 +564,9 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
         final message = e is VaultHideException
             ? e.message
             : 'Hide failed — your original photos were not touched';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(message)),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(message)));
       }
     }
   }

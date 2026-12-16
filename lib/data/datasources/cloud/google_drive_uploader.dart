@@ -9,13 +9,8 @@ import 'cloud_uploader.dart';
 
 /// Google Drive uploader using OAuth via google_sign_in.
 class GoogleDriveUploader implements CloudUploader {
-  GoogleDriveUploader({
-    required this.folderId,
-    GoogleSignIn? signIn,
-  }) : _signIn = signIn ??
-            GoogleSignIn(
-              scopes: [drive.DriveApi.driveFileScope],
-            );
+  GoogleDriveUploader({required this.folderId, GoogleSignIn? signIn})
+    : _signIn = signIn ?? GoogleSignIn(scopes: [drive.DriveApi.driveFileScope]);
 
   final String folderId;
   final GoogleSignIn _signIn;
@@ -54,10 +49,7 @@ class GoogleDriveUploader implements CloudUploader {
         jsonEncode(metadata),
         contentType: DioMediaType.parse('application/json'),
       ),
-      'file': await MultipartFile.fromFile(
-        file.path,
-        filename: fileName,
-      ),
+      'file': await MultipartFile.fromFile(file.path, filename: fileName),
     });
 
     await dio.post(

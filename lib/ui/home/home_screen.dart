@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:hugeicons/hugeicons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:photo_manager/photo_manager.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/services/pin_service.dart';
@@ -14,6 +16,8 @@ import '../../core/theme/text_styles.dart';
 import '../../core/utils/file_utils.dart';
 import '../../domain/models/album_model.dart';
 import '../../providers/app_providers.dart';
+import '../widgets/app_wordmark.dart';
+import '../widgets/delete_to_bin.dart';
 import '../widgets/album_cover_thumbnail.dart';
 import '../widgets/glass_app_bar.dart';
 import '../widgets/hide_confirm_dialog.dart';
@@ -48,9 +52,7 @@ class HomeScreen extends ConsumerWidget {
             barrierDismissible: false,
             builder: (ctx) => AlertDialog(
               title: const Text('PIN update required'),
-              content: const Text(
-                'Kuva Gallery now uses a 4-digit PIN. Please set a new PIN to continue.',
-              ),
+              content: const Text('Please set a new PIN to continue.'),
               actions: [
                 FilledButton(
                   onPressed: () {
@@ -71,26 +73,27 @@ class HomeScreen extends ConsumerWidget {
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: GlassAppBar(
-        title: const Text('Kuva Gallery'),
+        title: const AppWordmark(),
         actions: [
           IconButton(
-            icon: const Icon(Icons.lock_outline),
+            icon: const HugeIcon(icon: HugeIcons.strokeRoundedLock),
             onPressed: () => context.push('/vault'),
             tooltip: 'Vault',
           ),
           IconButton(
-            icon: const Icon(Icons.cloud_upload_outlined),
+            icon: const HugeIcon(icon: HugeIcons.strokeRoundedCloudUpload),
             onPressed: () => context.push('/backup'),
             tooltip: 'Backup',
           ),
           IconButton(
-            icon: const Icon(Icons.settings_outlined),
+            icon: const HugeIcon(icon: HugeIcons.strokeRoundedSettings01),
             onPressed: () => context.push('/settings'),
           ),
         ],
       ),
       body: SafeArea(
         child: albumsAsync.when(
+          skipLoadingOnReload: true,
           data: (albums) {
             if (albums.isEmpty) {
               return const Center(
@@ -142,6 +145,8 @@ class _AlbumCard extends ConsumerWidget {
     final unlocked = ref.watch(unlockedAlbumsProvider);
 
     return Card(
+      margin: EdgeInsets.zero,
+      elevation: 0,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => _openAlbum(context, ref),
@@ -152,8 +157,7 @@ class _AlbumCard extends ConsumerWidget {
             Expanded(
               child: isLockedAsync.when(
                 data: (locked) {
-                  final needsPin =
-                      locked && !unlocked.contains(album.id);
+                  final needsPin = locked && !unlocked.contains(album.id);
                   if (needsPin) {
                     return const LockedAlbumPlaceholder();
                   }
@@ -226,7 +230,9 @@ class _AlbumCard extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.visibility_off),
+              leading: const HugeIcon(
+                icon: HugeIcons.strokeRoundedViewOffSlash,
+              ),
               title: const Text('Hide entire album'),
               onTap: () {
                 Navigator.pop(ctx);
@@ -234,7 +240,15 @@ class _AlbumCard extends ConsumerWidget {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.lock_outline),
+              leading: const HugeIcon(icon: HugeIcons.strokeRoundedDelete02),
+              title: const Text('Delete all items'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _deleteAll(context, ref);
+              },
+            ),
+            ListTile(
+              leading: const HugeIcon(icon: HugeIcons.strokeRoundedLock),
               title: const Text('Lock album'),
               onTap: () async {
                 Navigator.pop(ctx);
@@ -247,6 +261,53 @@ class _AlbumCard extends ConsumerWidget {
     );
   }
 
+  /// Moves every item to the system bin (recoverable), never a permanent delete.
+  Future<void> _deleteAll(BuildContext context, WidgetRef ref) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete all items?'),
+        content: Text(
+          '${album.assetCount} items in "${album.name}" will be moved to the '
+          'Bin. You can restore them from there.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Move to Bin'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+
+    try {
+      final assets = await album.assetPath.getAssetListRange(
+        start: 0,
+        end: album.assetCount,
+      );
+      final moved = await PhotoManager.editor.android.moveToTrash(assets);
+      ref.invalidate(albumsProvider);
+      if (context.mounted) {
+        showBinSnackBar(
+          ScaffoldMessenger.of(context),
+          GoRouter.of(context),
+          moved.length,
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Could not delete: $e')));
+      }
+    }
+  }
+
   Future<void> _lockAlbum(BuildContext context, WidgetRef ref) async {
     final pin = await _askPin(
       context,
@@ -256,21 +317,20 @@ class _AlbumCard extends ConsumerWidget {
     if (pin == null || !PinService.isValidFormat(pin)) return;
 
     try {
-      await ref.read(lockRepositoryProvider).lockAlbum(
-            albumId: album.id,
-            pin: pin,
-          );
+      await ref
+          .read(lockRepositoryProvider)
+          .lockAlbum(albumId: album.id, pin: pin);
       ref.invalidate(albumLockedProvider(album.id));
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Album locked')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Album locked')));
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not lock album: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Could not lock album: $e')));
       }
     }
   }
@@ -291,10 +351,7 @@ class _AlbumCard extends ConsumerWidget {
       ),
     );
     try {
-      await ref.read(vaultRepositoryProvider).hideAlbum(
-            album: album,
-            pin: pin,
-          );
+      await ref.read(vaultRepositoryProvider).hideAlbum(album: album, pin: pin);
       ref.invalidate(albumsProvider);
       ref.invalidate(hiddenAssetIdsProvider);
       if (context.mounted) {
@@ -313,9 +370,9 @@ class _AlbumCard extends ConsumerWidget {
         final message = e is VaultHideException
             ? e.message
             : 'Hide failed — your original photos were not touched';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(message)),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(message)));
       }
     }
   }

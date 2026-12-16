@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:hugeicons/hugeicons.dart';
 
 /// Blurred overlay for opt-in per-album locked covers.
 class BlurredThumbnail extends StatelessWidget {
@@ -15,7 +16,11 @@ class BlurredThumbnail extends StatelessWidget {
         Container(
           color: Colors.black.withValues(alpha: 0.4),
           child: const Center(
-            child: Icon(Icons.lock, color: Colors.white, size: 32),
+            child: HugeIcon(
+              icon: HugeIcons.strokeRoundedLock,
+              color: Colors.white,
+              size: 32,
+            ),
           ),
         ),
       ],

@@ -48,9 +48,7 @@ class CloudinaryUploader implements CloudUploader {
       onSendProgress: (sent, total) {
         if (total > 0) onProgress(sent / total);
       },
-      options: Options(
-        headers: {'X-Requested-With': 'XMLHttpRequest'},
-      ),
+      options: Options(headers: {'X-Requested-With': 'XMLHttpRequest'}),
     );
     onProgress(1.0);
   }

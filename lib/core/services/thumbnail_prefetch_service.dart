@@ -11,8 +11,7 @@ import 'thumbnail_cache_service.dart';
 /// Background thumbnail warmer — low priority, concurrency-capped.
 class ThumbnailPrefetchService {
   ThumbnailPrefetchService._();
-  static final ThumbnailPrefetchService instance =
-      ThumbnailPrefetchService._();
+  static final ThumbnailPrefetchService instance = ThumbnailPrefetchService._();
 
   static const _assetsPerAlbum = 50;
   static const _scrollAheadCount = 20;
@@ -26,8 +25,9 @@ class ThumbnailPrefetchService {
     try {
       // Let album covers grab the native thumbnail pipeline first.
       await Future<void>.delayed(const Duration(seconds: 4));
-      final orderedIds =
-          await AlbumUsageService.instance.prioritizedAlbumIds(albums);
+      final orderedIds = await AlbumUsageService.instance.prioritizedAlbumIds(
+        albums,
+      );
       final byId = {for (final a in albums) a.id: a};
 
       for (final albumId in orderedIds) {
@@ -70,14 +70,16 @@ class ThumbnailPrefetchService {
     }
   }
 
-  Future<void> _warmAlbum(AlbumModel album, {int limit = _assetsPerAlbum}) async {
+  Future<void> _warmAlbum(
+    AlbumModel album, {
+    int limit = _assetsPerAlbum,
+  }) async {
     final count = album.assetCount;
     if (count == 0) return;
 
     final fetchCount = count < limit ? count : limit;
     final sorted = PhotoManagerDatasource.sortNewestFirst(album.assetPath);
-    final entities =
-        await sorted.getAssetListRange(start: 0, end: fetchCount);
+    final entities = await sorted.getAssetListRange(start: 0, end: fetchCount);
     final size = thumbnailSizeForColumns(4);
 
     if (kDebugMode) {

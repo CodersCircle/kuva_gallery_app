@@ -8,16 +8,24 @@ import '../../domain/models/paged_assets_result.dart';
 /// Wrapper around photo_manager for album and asset enumeration.
 class PhotoManagerDatasource {
   /// Newest capture first — used for album grid, hide, and prefetch.
+  static final _anyDate = DateTimeCond(
+    min: DateTime.fromMillisecondsSinceEpoch(0),
+    max: DateTime.now(),
+    ignore: true,
+  );
+
   static final _newestFirstFilter = FilterOptionGroup(
-    orders: [
-      const OrderOption(type: OrderOptionType.createDate, asc: false),
-    ],
+    // Files with no date_added (restored/other-app files) vanish under a date
+    // filter, so the album shows a count but opens empty.
+    createTimeCond: _anyDate,
+    updateTimeCond: _anyDate,
+    orders: [const OrderOption(type: OrderOptionType.createDate, asc: false)],
   );
 
   static final _modifiedDescFilter = FilterOptionGroup(
-    orders: [
-      const OrderOption(type: OrderOptionType.updateDate, asc: false),
-    ],
+    createTimeCond: _anyDate,
+    updateTimeCond: _anyDate,
+    orders: [const OrderOption(type: OrderOptionType.updateDate, asc: false)],
   );
 
   /// Album path sorted newest capture first (public for prefetch).
@@ -35,6 +43,10 @@ class PhotoManagerDatasource {
   Future<List<AlbumModel>> getAlbums() async {
     final paths = await PhotoManager.getAssetPathList(
       type: RequestType.common,
+      filterOption: FilterOptionGroup(
+        createTimeCond: _anyDate,
+        updateTimeCond: _anyDate,
+      ),
     );
     final realAlbums = paths.where((p) => !p.isAll).toList();
 
@@ -44,7 +56,8 @@ class PhotoManagerDatasource {
       albums.add(
         AlbumModel(
           id: path.id,
-          name: path.name,
+          // The storage root has no folder name.
+          name: path.name.isEmpty ? 'Phone storage' : path.name,
           assetPath: path,
           assetCount: count,
         ),

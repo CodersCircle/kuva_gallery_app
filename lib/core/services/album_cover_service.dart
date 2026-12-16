@@ -23,10 +23,18 @@ class AlbumCoverService {
   var _activeLoads = 0;
   final _waitQueue = <Completer<void>>[];
 
+  static final _anyDate = DateTimeCond(
+    min: DateTime.fromMillisecondsSinceEpoch(0),
+    max: DateTime.now(),
+    ignore: true,
+  );
+
   static final _recentFirstFilter = FilterOptionGroup(
-    orders: [
-      const OrderOption(type: OrderOptionType.createDate, asc: false),
-    ],
+    // Files with no date_added (restored/other-app files) vanish under a date
+    // filter, so the album shows a count but opens empty.
+    createTimeCond: _anyDate,
+    updateTimeCond: _anyDate,
+    orders: [const OrderOption(type: OrderOptionType.createDate, asc: false)],
   );
 
   /// Single most-recent asset thumb — never scans full album (#Step 2).
@@ -121,9 +129,7 @@ class AlbumCoverService {
   Future<void> preloadCovers(
     List<({String id, AssetPathEntity path})> albums,
   ) async {
-    await Future.wait(
-      albums.map((a) => getAlbumCoverThumbnail(a.path, a.id)),
-    );
+    await Future.wait(albums.map((a) => getAlbumCoverThumbnail(a.path, a.id)));
   }
 
   Future<void> _acquireSlot() async {
@@ -158,6 +164,16 @@ class AlbumCoverService {
       final evict = _order.removeAt(0);
       _memory.remove(evict);
     }
+  }
+
+  /// Forget all covers so the newest photo becomes the thumbnail again.
+  Future<void> clearAll() async {
+    _memory.clear();
+    _order.clear();
+    try {
+      final db = await IsarDatabase.open();
+      await db.writeTxn(() => db.albumCoverCaches.clear());
+    } catch (_) {}
   }
 
   Future<Uint8List?> _readFromIsar(String albumId) async {

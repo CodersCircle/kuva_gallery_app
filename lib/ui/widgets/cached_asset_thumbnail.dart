@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:hugeicons/hugeicons.dart';
 import 'package:photo_manager/photo_manager.dart';
 
 import '../../core/services/thumbnail_cache_service.dart';
@@ -75,12 +76,25 @@ class _CachedAssetThumbnailState extends State<CachedAssetThumbnail> {
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final dpr = MediaQuery.devicePixelRatioOf(context);
-    final cacheWidth =
-        decodeCacheWidthForTile(size.width, widget.columns, dpr);
+    final cacheWidth = decodeCacheWidthForTile(size.width, widget.columns, dpr);
 
     return RepaintBoundary(
-        child: AspectRatio(
-          aspectRatio: 1,
+      child: AspectRatio(
+        aspectRatio: 1,
+        // Shadow sits outside the clip so light images show their edges.
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            shape: RoundedSuperellipseBorder(
+              borderRadius: BorderRadius.circular(AppTheme.tileRadius),
+            ),
+            shadows: const [
+              BoxShadow(
+                color: Color(0x26000000),
+                blurRadius: 4,
+                offset: Offset(0, 1),
+              ),
+            ],
+          ),
           child: ClipRSuperellipse(
             borderRadius: BorderRadius.circular(AppTheme.tileRadius),
             child: FutureBuilder<ThumbnailLoadResult>(
@@ -94,8 +108,8 @@ class _CachedAssetThumbnailState extends State<CachedAssetThumbnail> {
                       const Positioned(
                         right: 4,
                         bottom: 4,
-                        child: Icon(
-                          Icons.play_circle_fill,
+                        child: HugeIcon(
+                          icon: HugeIcons.strokeRoundedPlayCircle,
                           color: Colors.white,
                           size: 18,
                         ),
@@ -106,6 +120,7 @@ class _CachedAssetThumbnailState extends State<CachedAssetThumbnail> {
             ),
           ),
         ),
+      ),
     );
   }
 
@@ -138,13 +153,12 @@ class _CachedAssetThumbnailState extends State<CachedAssetThumbnail> {
     if (result?.status == ThumbnailLoadStatus.unavailable) {
       return ColoredBox(
         color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        child: Icon(
-          Icons.cloud_off_outlined,
+        child: HugeIcon(
+          icon: HugeIcons.strokeRoundedCloudOff,
           size: 22,
-          color: Theme.of(context)
-              .colorScheme
-              .onSurface
-              .withValues(alpha: 0.45),
+          color: Theme.of(
+            context,
+          ).colorScheme.onSurface.withValues(alpha: 0.45),
         ),
       );
     }
@@ -154,13 +168,12 @@ class _CachedAssetThumbnailState extends State<CachedAssetThumbnail> {
       onTap: _retry,
       child: ColoredBox(
         color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        child: Icon(
-          Icons.refresh,
+        child: HugeIcon(
+          icon: HugeIcons.strokeRoundedRefresh,
           size: 22,
-          color: Theme.of(context)
-              .colorScheme
-              .onSurface
-              .withValues(alpha: 0.45),
+          color: Theme.of(
+            context,
+          ).colorScheme.onSurface.withValues(alpha: 0.45),
         ),
       ),
     );

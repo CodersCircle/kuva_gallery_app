@@ -69,7 +69,9 @@ class UploadRepository {
     switch (target.provider) {
       case CloudProvider.googleDrive:
         final config = GoogleDriveUploader.configFromJson(target.configJson);
-        return GoogleDriveUploader(folderId: config['folderId'] as String? ?? '');
+        return GoogleDriveUploader(
+          folderId: config['folderId'] as String? ?? '',
+        );
       case CloudProvider.cloudinary:
         return CloudinaryUploader.fromConfig(target.configJson);
       case CloudProvider.s3:
@@ -93,10 +95,12 @@ class UploadRepository {
     final db = await _db;
     final pending = await db.uploadQueueItems
         .filter()
-        .group((q) => q
-            .statusEqualTo(UploadStatus.queued)
-            .or()
-            .statusEqualTo(UploadStatus.failed))
+        .group(
+          (q) => q
+              .statusEqualTo(UploadStatus.queued)
+              .or()
+              .statusEqualTo(UploadStatus.failed),
+        )
         .findAll();
 
     var successCount = 0;

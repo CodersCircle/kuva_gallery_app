@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/services/pin_service.dart';
 import '../../providers/app_providers.dart';
 import 'widgets/pin_keypad.dart';
 
@@ -85,7 +86,7 @@ class _PinEntryScreenState extends ConsumerState<PinEntryScreen> {
   }
 
   Future<void> _submit() async {
-    if (!_ready || _pin.length != AppConstants.pinLength) return;
+    if (!_ready || !PinService.isValidFormat(_pin)) return;
 
     setState(() {
       _loading = true;
@@ -100,9 +101,9 @@ class _PinEntryScreenState extends ConsumerState<PinEntryScreen> {
           .read(lockRepositoryProvider)
           .verifyAlbumPin(widget.albumId!, pin);
       if (valid) {
-        ref.read(unlockedAlbumsProvider.notifier).update(
-              (s) => {...s, widget.albumId!},
-            );
+        ref
+            .read(unlockedAlbumsProvider.notifier)
+            .update((s) => {...s, widget.albumId!});
       }
     } else {
       valid = await ref.read(pinServiceProvider).verifyPin(pin);
@@ -117,7 +118,8 @@ class _PinEntryScreenState extends ConsumerState<PinEntryScreen> {
     if (valid) {
       _onUnlockSuccess();
     } else {
-      final orphaned = widget.albumId != null &&
+      final orphaned =
+          widget.albumId != null &&
           await ref
               .read(lockRepositoryProvider)
               .isOrphanedAlbumLock(widget.albumId!);
@@ -132,16 +134,15 @@ class _PinEntryScreenState extends ConsumerState<PinEntryScreen> {
   }
 
   Future<void> _repairOrphanedLock() async {
-    if (widget.albumId == null || _pin.length != AppConstants.pinLength) return;
+    if (widget.albumId == null || !PinService.isValidFormat(_pin)) return;
     setState(() => _loading = true);
     try {
-      await ref.read(lockRepositoryProvider).repairOrphanedAlbumLock(
-            albumId: widget.albumId!,
-            pin: _pin,
-          );
-      ref.read(unlockedAlbumsProvider.notifier).update(
-            (s) => {...s, widget.albumId!},
-          );
+      await ref
+          .read(lockRepositoryProvider)
+          .repairOrphanedAlbumLock(albumId: widget.albumId!, pin: _pin);
+      ref
+          .read(unlockedAlbumsProvider.notifier)
+          .update((s) => {...s, widget.albumId!});
       if (mounted) _onUnlockSuccess();
     } catch (_) {
       if (mounted) {
@@ -194,9 +195,9 @@ class _PinEntryScreenState extends ConsumerState<PinEntryScreen> {
     final bio = ref.read(biometricServiceProvider);
     if (await bio.authenticate()) {
       if (widget.albumId != null) {
-        ref.read(unlockedAlbumsProvider.notifier).update(
-              (s) => {...s, widget.albumId!},
-            );
+        ref
+            .read(unlockedAlbumsProvider.notifier)
+            .update((s) => {...s, widget.albumId!});
       } else {
         ref.read(appLockedProvider.notifier).state = false;
       }
@@ -237,9 +238,8 @@ class _PinEntryScreenState extends ConsumerState<PinEntryScreen> {
               const SizedBox(height: 16),
               if (_orphanedLock && widget.albumId != null) ...[
                 FilledButton(
-                  onPressed: _ready &&
-                          _pin.length == AppConstants.pinLength &&
-                          !_loading
+                  onPressed:
+                      _ready && PinService.isValidFormat(_pin) && !_loading
                       ? _repairOrphanedLock
                       : null,
                   child: const Text('Set PIN & unlock'),
@@ -247,9 +247,7 @@ class _PinEntryScreenState extends ConsumerState<PinEntryScreen> {
                 const SizedBox(height: 8),
               ],
               FilledButton(
-                onPressed: _ready &&
-                        _pin.length == AppConstants.pinLength &&
-                        !_loading
+                onPressed: _ready && PinService.isValidFormat(_pin) && !_loading
                     ? _submit
                     : null,
                 child: const Text('Unlock'),

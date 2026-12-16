@@ -36,7 +36,7 @@ flutter run --release -d <device-id>
 | State / routing | flutter_riverpod, go_router |
 | Media access | photo_manager (+ image_provider) |
 | Local DB | isar (album cover cache, locks, vault, upload queue) |
-| Video | media_kit + ffmpeg_kit (proxy transcode for heavy 4K HEVC) |
+| Video | media_kit + ffmpeg_kit |
 | Security | flutter_secure_storage, local_auth, encrypt (PIN, vault) |
 | Backup | Google Drive / S3 / Cloudinary uploaders, workmanager (every 15 min) |
 
@@ -50,27 +50,36 @@ flutter run --release -d <device-id>
 - `ui/viewer/media_viewer_screen.dart` — full-screen viewer.
 - `core/theme/app_theme.dart` — `cardRadius` (10) and `tileRadius` (8); shapes are squircles (`RoundedSuperellipseBorder` / `ClipRSuperellipse`).
 
-## What changed in the last session
+## Current state (1.0.22+23)
 
-- Cards: smaller radius, squircle shape (home cards, grid tiles, selection border).
-- Thumbnail loading: newest tile loads first, scrolled-away tiles are skipped, disk cache no longer scans the folder on every write, JPEG quality 80, static placeholder instead of 30+ shimmer animations, auto-retry (2x) on failure, timeout 12 s.
-- Viewer: opens a 1600px version instead of the full original (fast), shows the grid thumbnail meanwhile, pre-caches neighbours. Zoom is slightly less sharp than the original.
-- Album covers: retry up to 4 times instead of caching a failure.
-- Default theme is now Light (Settings still has System / Light / Dark).
-- `android/app/build.gradle.kts`: release has `isMinifyEnabled = false`.
+- **Viewer:** delete, remove background, edit, share buttons. Edit opens `pro_image_editor` directly; a popup then offers "Save copy" to `Pictures/Kuva Gallery[/sub-folder]` (sub-folder set in Settings). The sticker picker is grouped by folder.
+- **Delete:** single (viewer), bulk (album selection) and whole album, always to the system Bin (`ui/widgets/delete_to_bin.dart`); Bin screen under Settings restores or deletes forever.
+- **Open with / share to Kuva:** `ui/viewer/external_view_screen.dart` + `MainActivity.kt`. Flutter deep linking is disabled in the manifest so shared URIs don't hit go_router.
+- **Drive backup:** `core/services/drive_backup_service.dart`. Uploads chosen albums to `Kuva Gallery/<album>/`, reuses folders, skips files with the same name and size, shows progress, optional auto sync.
+- **Theme / UI:** follows the system by default, sun/moon toggle in Settings, text wordmark (`ui/widgets/app_wordmark.dart`), Commissioner font, Huge Icons, one button height.
+
+## Google Drive setup
+
+Google Cloud project `KuvaGallery`: Drive API enabled, plus an **Android** OAuth client for package `com.kuva_gallery_app.kuva_gallery_app` and the SHA-1 of the signing key. No JSON file goes into the app. A new signing key (or another PC's debug key) needs its SHA-1 added there, otherwise sign-in fails with `ApiException: 10`.
+
+## Release workflow
+
+- Bump `version:` in `pubspec.yaml` on every update.
+- **Never change the signing key.** Release is signed with the debug key of the original PC; a different key cannot update the installed app.
+- Install with `adb install -r <apk>` only, so app data is kept (`flutter install` wipes it).
+- `flutter build apk --release`; the APK is about 190 MB (universal, video libraries).
 
 ## Gotchas
 
-- **Do not re-enable R8 shrinking** in release without keep rules. It breaks `shared_preferences` (`NoSuchMethodError ... SharedPreferencesApiRegistrar.getAll`) and the app hangs on the splash screen.
-- `flutter install` uninstalls the old build first, so app data (PIN, vault, saved settings) is wiped each time.
-- Cloud-only photos (not downloaded to the phone) show a cloud-off icon; this is expected.
-- Release builds are signed with the debug key (see the TODO in `android/app/build.gradle.kts`). Add a real keystore before publishing.
+- **Do not re-enable R8 shrinking** in release without keep rules. It breaks `shared_preferences` and the app hangs on the splash screen.
+- Some files use CRLF (a few have doubled CR); keep line endings when editing by script.
+- Settings "Data saver" and "Backup vault items" are not used by Drive backup; they only affect the older S3 / Cloudinary queue.
 
-## Not verified / ideas
+## Not verified / open
 
-- The latest fixes were only checked with `flutter analyze` and a quick look on the device. Check a large album (e.g. WhatsApp Images, 930 items) for any remaining blank tiles after fast scrolling.
-- If zoom sharpness matters, load the original on zoom or on double-tap in the viewer.
-- Many `info` lints from `flutter analyze` (deprecated `material.dart` import, underscores) are not addressed.
+- Not hand-tested on the phone: delete buttons, sticker folder picker, saving an edit, dark-theme wordmark, the progress bar while running, auto sync.
+- No notification on/off setting (the app sends no notifications).
+- iOS has never been built.
 
 ## Debugging tips
 

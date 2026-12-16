@@ -60,11 +60,7 @@ class VideoProxyService {
     final cached = await cachedProxy(entity, original);
     if (cached != null) return cached;
 
-    if (!await shouldGenerateProxy(entity, original)) {
-      return original;
-    }
-
-    unawaited(ensureProxy(entity, original));
+    // No background transcode: it competed with playback and caused stutter.
     return original;
   }
 

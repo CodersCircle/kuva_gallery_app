@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:hugeicons/hugeicons.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/colors.dart';
@@ -56,8 +57,8 @@ class PinKeypad extends StatelessWidget {
           return _KeyButton(
             enabled: enabled,
             onPressed: onBiometric!,
-            child: Icon(
-              Icons.fingerprint,
+            child: HugeIcon(
+              icon: HugeIcons.strokeRoundedFingerprintScan,
               size: 30,
               color: KuvaColors.accentMint,
             ),
@@ -67,7 +68,10 @@ class PinKeypad extends StatelessWidget {
           return _KeyButton(
             enabled: enabled,
             onPressed: onBackspace,
-            child: const Icon(Icons.backspace_outlined, color: KuvaColors.white),
+            child: const HugeIcon(
+              icon: HugeIcons.strokeRoundedEraser,
+              color: KuvaColors.white,
+            ),
           );
         }
         return _KeyButton(
@@ -117,7 +121,7 @@ class _KeyButton extends StatelessWidget {
   }
 }
 
-/// Filled PIN dots — violet as digits are entered (4-digit PIN).
+/// Squircle PIN boxes, one per digit.
 class PinDots extends StatelessWidget {
   const PinDots({
     super.key,
@@ -130,23 +134,36 @@ class PinDots extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: List.generate(maxLength, (i) {
         final filled = i < length;
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            width: 14,
-            height: 14,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: filled
-                  ? KuvaColors.primaryViolet
-                  : KuvaColors.primaryViolet.withValues(alpha: 0.2),
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          width: 46,
+          height: 46,
+          margin: const EdgeInsets.symmetric(horizontal: 4),
+          alignment: Alignment.center,
+          decoration: ShapeDecoration(
+            color: scheme.surfaceContainerLowest,
+            shape: RoundedSuperellipseBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(
+                color: i <= length
+                    ? KuvaColors.primaryViolet
+                    : scheme.outlineVariant,
+                width: i == length ? 2 : 1,
+              ),
             ),
           ),
+          child: filled
+              ? const Icon(
+                  Icons.circle,
+                  size: 12,
+                  color: KuvaColors.primaryViolet,
+                )
+              : null,
         );
       }),
     );

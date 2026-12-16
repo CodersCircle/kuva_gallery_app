@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:hugeicons/hugeicons.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_volume_controller/flutter_volume_controller.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -14,11 +16,7 @@ import 'kuva_video_controls.dart';
 
 /// Fullscreen video with media_kit decode + Chewie-style controls and gestures.
 class ProVideoPlayer extends StatefulWidget {
-  const ProVideoPlayer({
-    super.key,
-    required this.asset,
-    this.onVideoEnded,
-  });
+  const ProVideoPlayer({super.key, required this.asset, this.onVideoEnded});
 
   final MediaAsset asset;
   final VoidCallback? onVideoEnded;
@@ -34,11 +32,18 @@ class _ProVideoPlayerState extends State<ProVideoPlayer> {
   var _error = false;
   var _endedFired = false;
   var _gestureOverlay = '';
-  var _usingProxy = false;
-  var _preparingProxy = false;
   double _brightness = 0.5;
   double _volume = 0.5;
   Offset? _dragOrigin;
+  var _rotated = false;
+
+  /// Rotates this app only; the device's rotation setting is untouched.
+  void _toggleRotation() {
+    setState(() => _rotated = !_rotated);
+    SystemChrome.setPreferredOrientations([
+      _rotated ? DeviceOrientation.landscapeLeft : DeviceOrientation.portraitUp,
+    ]);
+  }
 
   @override
   void initState() {
@@ -74,8 +79,6 @@ class _ProVideoPlayerState extends State<ProVideoPlayer> {
         }
       });
 
-      _maybeUpgradeToProxy(file);
-
       if (mounted) setState(() {});
     } catch (e) {
       debugPrint('ProVideoPlayer init failed: $e');
@@ -88,51 +91,6 @@ class _ProVideoPlayerState extends State<ProVideoPlayer> {
     await _player!.open(Media(uri), play: true);
   }
 
-  Future<void> _maybeUpgradeToProxy(File original) async {
-    final needsProxy = await VideoProxyService.instance.shouldGenerateProxy(
-      widget.asset.entity,
-      original,
-    );
-    if (!needsProxy || !mounted) return;
-
-    final cached = await VideoProxyService.instance.cachedProxy(
-      widget.asset.entity,
-      original,
-    );
-    if (cached != null) {
-      if (cached.path != original.path) {
-        await _switchToFile(cached, isProxy: true);
-      }
-      return;
-    }
-
-    if (mounted) setState(() => _preparingProxy = true);
-
-    final proxy = await VideoProxyService.instance.ensureProxy(
-      widget.asset.entity,
-      original,
-    );
-    if (!mounted || proxy == null) {
-      if (mounted) setState(() => _preparingProxy = false);
-      return;
-    }
-
-    await _switchToFile(proxy, isProxy: true);
-    if (mounted) setState(() => _preparingProxy = false);
-  }
-
-  Future<void> _switchToFile(File file, {required bool isProxy}) async {
-    if (_player == null) return;
-    final position = _player!.state.position;
-    final wasPlaying = _player!.state.playing;
-    await _player!.open(Media(Uri.file(file.path).toString()), play: false);
-    if (position > Duration.zero) {
-      await _player!.seek(position);
-    }
-    if (wasPlaying) await _player!.play();
-    if (mounted) setState(() => _usingProxy = isProxy);
-  }
-
   void _seekRelative(Duration delta) {
     if (_player == null) return;
     final pos = _player!.state.position + delta;
@@ -140,8 +98,8 @@ class _ProVideoPlayerState extends State<ProVideoPlayer> {
     final clamped = pos < Duration.zero
         ? Duration.zero
         : pos > max
-            ? max
-            : pos;
+        ? max
+        : pos;
     _player!.seek(clamped);
     setState(() {
       _gestureOverlay = delta.isNegative ? '-10s' : '+10s';
@@ -153,6 +111,7 @@ class _ProVideoPlayerState extends State<ProVideoPlayer> {
 
   @override
   void dispose() {
+    if (_rotated) SystemChrome.setPreferredOrientations([]);
     _completedSub?.cancel();
     _player?.dispose();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -167,12 +126,13 @@ class _ProVideoPlayerState extends State<ProVideoPlayer> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.videocam_off_outlined, color: Colors.white54, size: 48),
-            SizedBox(height: 8),
-            Text(
-              'Video unavailable',
-              style: TextStyle(color: Colors.white54),
+            HugeIcon(
+              icon: HugeIcons.strokeRoundedVideoOff,
+              color: Colors.white54,
+              size: 48,
             ),
+            SizedBox(height: 8),
+            Text('Video unavailable', style: TextStyle(color: Colors.white54)),
           ],
         ),
       );
@@ -181,9 +141,7 @@ class _ProVideoPlayerState extends State<ProVideoPlayer> {
     if (_videoController == null || _player == null) {
       return const ColoredBox(
         color: Colors.black,
-        child: Center(
-          child: CircularProgressIndicator(color: Colors.white),
-        ),
+        child: Center(child: CircularProgressIndicator(color: Colors.white)),
       );
     }
 
@@ -213,26 +171,19 @@ class _ProVideoPlayerState extends State<ProVideoPlayer> {
                 ],
               ),
             ),
-            if (_preparingProxy && !_usingProxy)
+            if (widget.asset.entity.orientatedSize.width >
+                widget.asset.entity.orientatedSize.height)
               Positioned(
-                top: MediaQuery.paddingOf(context).top + 56,
-                left: 16,
-                right: 16,
-                child: IgnorePointer(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.black54,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Text(
-                      'Preparing smooth preview…',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.white70, fontSize: 13),
-                    ),
+                right: 12,
+                top: MediaQuery.paddingOf(context).top + 64,
+                child: IconButton.filled(
+                  style: IconButton.styleFrom(backgroundColor: Colors.black54),
+                  tooltip: 'Rotate',
+                  onPressed: _toggleRotation,
+                  icon: const HugeIcon(
+                    icon: HugeIcons.strokeRoundedSmartPhoneLandscape,
+                    color: Colors.white,
+                    size: 22,
                   ),
                 ),
               ),
@@ -264,9 +215,7 @@ class _ProVideoPlayerState extends State<ProVideoPlayer> {
   Widget _buildSideZone({required bool isLeft}) {
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
-      onDoubleTap: () => _seekRelative(
-        Duration(seconds: isLeft ? -10 : 10),
-      ),
+      onDoubleTap: () => _seekRelative(Duration(seconds: isLeft ? -10 : 10)),
       onVerticalDragStart: (d) => _dragOrigin = d.localPosition,
       onVerticalDragUpdate: (d) async {
         if (_dragOrigin == null) return;

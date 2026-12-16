@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:kuva_gallery_app/main.dart';
 import 'package:kuva_gallery_app/providers/app_providers.dart';
+import 'package:kuva_gallery_app/ui/widgets/app_wordmark.dart';
 
 void main() {
   testWidgets('App renders without crashing', (tester) async {
@@ -16,6 +17,6 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('Kuva Gallery'), findsOneWidget);
+    expect(find.byType(AppWordmark), findsOneWidget);
   });
 }

@@ -9,27 +9,35 @@ import 'spacing.dart';
 
 /// Light/dark Material 3 themes — Kuva brand violet seed, mint accent.
 class AppTheme {
+  /// One height and shape for every button.
+  static const _buttonSize = Size(64, 48);
+  static const _buttonShape = RoundedSuperellipseBorder(
+    borderRadius: BorderRadius.all(Radius.circular(14)),
+  );
+
   AppTheme._();
 
   static const cardRadius = 10.0;
   static const tileRadius = 8.0;
 
-  static final ColorScheme _lightScheme = ColorScheme.fromSeed(
-    seedColor: KuvaColors.primaryViolet,
-    brightness: Brightness.light,
-  ).copyWith(
-    secondary: KuvaColors.accentMint,
-    onSecondary: KuvaColors.nearBlack,
-  );
+  static final ColorScheme _lightScheme =
+      ColorScheme.fromSeed(
+        seedColor: KuvaColors.primaryViolet,
+        brightness: Brightness.light,
+      ).copyWith(
+        secondary: KuvaColors.accentMint,
+        onSecondary: KuvaColors.nearBlack,
+      );
 
-  static final ColorScheme _darkScheme = ColorScheme.fromSeed(
-    seedColor: KuvaColors.primaryViolet,
-    brightness: Brightness.dark,
-  ).copyWith(
-    secondary: KuvaColors.accentMint,
-    onSecondary: KuvaColors.nearBlack,
-    surface: KuvaColors.nearBlack,
-  );
+  static final ColorScheme _darkScheme =
+      ColorScheme.fromSeed(
+        seedColor: KuvaColors.primaryViolet,
+        brightness: Brightness.dark,
+      ).copyWith(
+        secondary: KuvaColors.accentMint,
+        onSecondary: KuvaColors.nearBlack,
+        surface: KuvaColors.nearBlack,
+      );
 
   static ThemeData light() => _base(_lightScheme);
 
@@ -45,7 +53,7 @@ class AppTheme {
       useMaterial3: true,
       colorScheme: scheme,
       textTheme: textTheme,
-      scaffoldBackgroundColor: scheme.surface,
+      scaffoldBackgroundColor: scheme.surfaceContainer,
       appBarTheme: AppBarTheme(
         centerTitle: false,
         elevation: 0,
@@ -53,14 +61,32 @@ class AppTheme {
         backgroundColor: Colors.transparent,
         foregroundColor: scheme.onSurface,
         surfaceTintColor: Colors.transparent,
-        titleTextStyle: textTheme.titleLarge?.copyWith(color: scheme.onSurface),
+        titleTextStyle: textTheme.titleLarge?.copyWith(
+          color: scheme.onSurface,
+          fontSize: 22,
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          minimumSize: _buttonSize,
+          shape: _buttonShape,
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          minimumSize: _buttonSize,
+          shape: _buttonShape,
+        ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
+          minimumSize: _buttonSize,
+          shape: _buttonShape,
           backgroundColor: KuvaColors.primaryViolet,
           foregroundColor: KuvaColors.white,
-          disabledBackgroundColor:
-              KuvaColors.primaryViolet.withValues(alpha: 0.38),
+          disabledBackgroundColor: KuvaColors.primaryViolet.withValues(
+            alpha: 0.38,
+          ),
           disabledForegroundColor: KuvaColors.white.withValues(alpha: 0.6),
         ),
       ),
@@ -104,7 +130,9 @@ class AppTheme {
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return textTheme.labelMedium?.copyWith(
-            color: selected ? KuvaColors.primaryViolet : scheme.onSurfaceVariant,
+            color: selected
+                ? KuvaColors.primaryViolet
+                : scheme.onSurfaceVariant,
             fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
           );
         }),
@@ -112,7 +140,7 @@ class AppTheme {
       cardTheme: CardThemeData(
         elevation: 3,
         shadowColor: scheme.shadow.withValues(alpha: 0.12),
-        color: scheme.surfaceContainerLow,
+        color: scheme.surfaceContainerLowest,
         shape: RoundedSuperellipseBorder(
           borderRadius: BorderRadius.circular(cardRadius),
         ),

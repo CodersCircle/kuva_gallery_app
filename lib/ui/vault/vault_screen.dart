@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:hugeicons/hugeicons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -31,10 +32,7 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
     if (hasPin && mounted) {
       final ok = await context.push<bool>(
         '/pin-entry',
-        extra: {
-          'title': 'Unlock Vault',
-          'popOnSuccess': true,
-        },
+        extra: {'title': 'Unlock Vault', 'popOnSuccess': true},
       );
       if (ok != true) {
         if (mounted) context.pop();
@@ -55,7 +53,7 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
       appBar: AppBar(
         title: const Text('Vault'),
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
+          icon: const HugeIcon(icon: HugeIcons.strokeRoundedArrowLeft01),
           onPressed: () => context.pop(),
         ),
       ),
@@ -68,18 +66,18 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
               ),
             )
           : _items!.isEmpty
-              ? const Center(child: Text('No hidden items'))
-              : ListView.builder(
-                  itemCount: _items!.length,
-                  itemBuilder: (context, index) {
-                    final item = _items![index];
-                    return _VaultItemTile(
-                      item: item,
-                      onUnhide: () => _unhide(item),
-                      onDelete: () => _delete(item),
-                    );
-                  },
-                ),
+          ? const Center(child: Text('No hidden items'))
+          : ListView.builder(
+              itemCount: _items!.length,
+              itemBuilder: (context, index) {
+                final item = _items![index];
+                return _VaultItemTile(
+                  item: item,
+                  onUnhide: () => _unhide(item),
+                  onDelete: () => _delete(item),
+                );
+              },
+            ),
     );
   }
 
@@ -90,9 +88,9 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
     await _load();
     ref.invalidate(albumsProvider);
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Item restored to gallery')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Item restored to gallery')));
     }
   }
 
@@ -160,7 +158,11 @@ class _VaultItemTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListTile(
-      leading: Icon(item.isVideo ? Icons.videocam_outlined : Icons.image_outlined),
+      leading: HugeIcon(
+        icon: item.isVideo
+            ? HugeIcons.strokeRoundedVideo01
+            : HugeIcons.strokeRoundedImage01,
+      ),
       title: Text(
         FileUtils.fileName(item.originalPath),
         style: AppTextStyles.albumName(context),

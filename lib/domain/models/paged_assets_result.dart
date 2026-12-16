@@ -2,10 +2,7 @@ import 'media_asset.dart';
 
 /// One page of album assets plus whether more pages exist.
 class PagedAssetsResult {
-  const PagedAssetsResult({
-    required this.items,
-    required this.hasMore,
-  });
+  const PagedAssetsResult({required this.items, required this.hasMore});
 
   final List<MediaAsset> items;
   final bool hasMore;

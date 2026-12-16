@@ -17,11 +17,7 @@ const UploadQueueItemSchema = CollectionSchema(
   name: r'UploadQueueItem',
   id: 6048537744413711616,
   properties: {
-    r'albumId': PropertySchema(
-      id: 0,
-      name: r'albumId',
-      type: IsarType.string,
-    ),
+    r'albumId': PropertySchema(id: 0, name: r'albumId', type: IsarType.string),
     r'cloudTargetId': PropertySchema(
       id: 1,
       name: r'cloudTargetId',
@@ -72,7 +68,7 @@ const UploadQueueItemSchema = CollectionSchema(
       name: r'status',
       type: IsarType.string,
       enumMap: _UploadQueueItemstatusEnumValueMap,
-    )
+    ),
   },
   estimateSize: _uploadQueueItemEstimateSize,
   serialize: _uploadQueueItemSerialize,
@@ -145,8 +141,10 @@ UploadQueueItem _uploadQueueItemDeserialize(
   object.localPath = reader.readString(offsets[7]);
   object.progress = reader.readDouble(offsets[8]);
   object.retryCount = reader.readLong(offsets[9]);
-  object.status = _UploadQueueItemstatusValueEnumMap[
-          reader.readStringOrNull(offsets[10])] ??
+  object.status =
+      _UploadQueueItemstatusValueEnumMap[reader.readStringOrNull(
+        offsets[10],
+      )] ??
       UploadStatus.queued;
   return object;
 }
@@ -179,9 +177,11 @@ P _uploadQueueItemDeserializeProp<P>(
     case 9:
       return (reader.readLong(offset)) as P;
     case 10:
-      return (_UploadQueueItemstatusValueEnumMap[
-              reader.readStringOrNull(offset)] ??
-          UploadStatus.queued) as P;
+      return (_UploadQueueItemstatusValueEnumMap[reader.readStringOrNull(
+                offset,
+              )] ??
+              UploadStatus.queued)
+          as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
   }
@@ -211,7 +211,10 @@ List<IsarLinkBase<dynamic>> _uploadQueueItemGetLinks(UploadQueueItem object) {
 }
 
 void _uploadQueueItemAttach(
-    IsarCollection<dynamic> col, Id id, UploadQueueItem object) {
+  IsarCollection<dynamic> col,
+  Id id,
+  UploadQueueItem object,
+) {
   object.id = id;
 }
 
@@ -227,17 +230,15 @@ extension UploadQueueItemQueryWhereSort
 extension UploadQueueItemQueryWhere
     on QueryBuilder<UploadQueueItem, UploadQueueItem, QWhereClause> {
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterWhereClause> idEqualTo(
-      Id id) {
+    Id id,
+  ) {
     return QueryBuilder.apply(this, (query) {
-      return query.addWhereClause(IdWhereClause.between(
-        lower: id,
-        upper: id,
-      ));
+      return query.addWhereClause(IdWhereClause.between(lower: id, upper: id));
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterWhereClause>
-      idNotEqualTo(Id id) {
+  idNotEqualTo(Id id) {
     return QueryBuilder.apply(this, (query) {
       if (query.whereSort == Sort.asc) {
         return query
@@ -260,7 +261,7 @@ extension UploadQueueItemQueryWhere
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterWhereClause>
-      idGreaterThan(Id id, {bool include = false}) {
+  idGreaterThan(Id id, {bool include = false}) {
     return QueryBuilder.apply(this, (query) {
       return query.addWhereClause(
         IdWhereClause.greaterThan(lower: id, includeLower: include),
@@ -269,8 +270,9 @@ extension UploadQueueItemQueryWhere
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterWhereClause> idLessThan(
-      Id id,
-      {bool include = false}) {
+    Id id, {
+    bool include = false,
+  }) {
     return QueryBuilder.apply(this, (query) {
       return query.addWhereClause(
         IdWhereClause.lessThan(upper: id, includeUpper: include),
@@ -285,12 +287,14 @@ extension UploadQueueItemQueryWhere
     bool includeUpper = true,
   }) {
     return QueryBuilder.apply(this, (query) {
-      return query.addWhereClause(IdWhereClause.between(
-        lower: lowerId,
-        includeLower: includeLower,
-        upper: upperId,
-        includeUpper: includeUpper,
-      ));
+      return query.addWhereClause(
+        IdWhereClause.between(
+          lower: lowerId,
+          includeLower: includeLower,
+          upper: upperId,
+          includeUpper: includeUpper,
+        ),
+      );
     });
   }
 }
@@ -298,53 +302,56 @@ extension UploadQueueItemQueryWhere
 extension UploadQueueItemQueryFilter
     on QueryBuilder<UploadQueueItem, UploadQueueItem, QFilterCondition> {
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      albumIdEqualTo(
-    String value, {
-    bool caseSensitive = true,
-  }) {
+  albumIdEqualTo(String value, {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.equalTo(
-        property: r'albumId',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'albumId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      albumIdGreaterThan(
-    String value, {
-    bool include = false,
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.greaterThan(
-        include: include,
-        property: r'albumId',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
-    });
-  }
-
-  QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      albumIdLessThan(
+  albumIdGreaterThan(
     String value, {
     bool include = false,
     bool caseSensitive = true,
   }) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.lessThan(
-        include: include,
-        property: r'albumId',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'albumId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      albumIdBetween(
+  albumIdLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'albumId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
+  albumIdBetween(
     String lower,
     String upper, {
     bool includeLower = true,
@@ -352,135 +359,140 @@ extension UploadQueueItemQueryFilter
     bool caseSensitive = true,
   }) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.between(
-        property: r'albumId',
-        lower: lower,
-        includeLower: includeLower,
-        upper: upper,
-        includeUpper: includeUpper,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'albumId',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      albumIdStartsWith(
-    String value, {
-    bool caseSensitive = true,
-  }) {
+  albumIdStartsWith(String value, {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.startsWith(
-        property: r'albumId',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'albumId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      albumIdEndsWith(
-    String value, {
-    bool caseSensitive = true,
-  }) {
+  albumIdEndsWith(String value, {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.endsWith(
-        property: r'albumId',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'albumId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      albumIdContains(String value, {bool caseSensitive = true}) {
+  albumIdContains(String value, {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.contains(
-        property: r'albumId',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'albumId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      albumIdMatches(String pattern, {bool caseSensitive = true}) {
+  albumIdMatches(String pattern, {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.matches(
-        property: r'albumId',
-        wildcard: pattern,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'albumId',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      albumIdIsEmpty() {
+  albumIdIsEmpty() {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.equalTo(
-        property: r'albumId',
-        value: '',
-      ));
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'albumId', value: ''),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      albumIdIsNotEmpty() {
+  albumIdIsNotEmpty() {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.greaterThan(
-        property: r'albumId',
-        value: '',
-      ));
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'albumId', value: ''),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      cloudTargetIdEqualTo(
-    String value, {
-    bool caseSensitive = true,
-  }) {
+  cloudTargetIdEqualTo(String value, {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.equalTo(
-        property: r'cloudTargetId',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'cloudTargetId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      cloudTargetIdGreaterThan(
-    String value, {
-    bool include = false,
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.greaterThan(
-        include: include,
-        property: r'cloudTargetId',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
-    });
-  }
-
-  QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      cloudTargetIdLessThan(
+  cloudTargetIdGreaterThan(
     String value, {
     bool include = false,
     bool caseSensitive = true,
   }) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.lessThan(
-        include: include,
-        property: r'cloudTargetId',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'cloudTargetId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      cloudTargetIdBetween(
+  cloudTargetIdLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'cloudTargetId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
+  cloudTargetIdBetween(
     String lower,
     String upper, {
     bool includeLower = true,
@@ -488,283 +500,286 @@ extension UploadQueueItemQueryFilter
     bool caseSensitive = true,
   }) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.between(
-        property: r'cloudTargetId',
-        lower: lower,
-        includeLower: includeLower,
-        upper: upper,
-        includeUpper: includeUpper,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'cloudTargetId',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      cloudTargetIdStartsWith(
-    String value, {
-    bool caseSensitive = true,
-  }) {
+  cloudTargetIdStartsWith(String value, {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.startsWith(
-        property: r'cloudTargetId',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'cloudTargetId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      cloudTargetIdEndsWith(
-    String value, {
-    bool caseSensitive = true,
-  }) {
+  cloudTargetIdEndsWith(String value, {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.endsWith(
-        property: r'cloudTargetId',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'cloudTargetId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      cloudTargetIdContains(String value, {bool caseSensitive = true}) {
+  cloudTargetIdContains(String value, {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.contains(
-        property: r'cloudTargetId',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'cloudTargetId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      cloudTargetIdMatches(String pattern, {bool caseSensitive = true}) {
+  cloudTargetIdMatches(String pattern, {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.matches(
-        property: r'cloudTargetId',
-        wildcard: pattern,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'cloudTargetId',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      cloudTargetIdIsEmpty() {
+  cloudTargetIdIsEmpty() {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.equalTo(
-        property: r'cloudTargetId',
-        value: '',
-      ));
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'cloudTargetId', value: ''),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      cloudTargetIdIsNotEmpty() {
+  cloudTargetIdIsNotEmpty() {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.greaterThan(
-        property: r'cloudTargetId',
-        value: '',
-      ));
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'cloudTargetId', value: ''),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      completedAtIsNull() {
+  completedAtIsNull() {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(const FilterCondition.isNull(
-        property: r'completedAt',
-      ));
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'completedAt'),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      completedAtIsNotNull() {
+  completedAtIsNotNull() {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(const FilterCondition.isNotNull(
-        property: r'completedAt',
-      ));
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'completedAt'),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      completedAtEqualTo(DateTime? value) {
+  completedAtEqualTo(DateTime? value) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.equalTo(
-        property: r'completedAt',
-        value: value,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'completedAt', value: value),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      completedAtGreaterThan(
-    DateTime? value, {
-    bool include = false,
-  }) {
+  completedAtGreaterThan(DateTime? value, {bool include = false}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.greaterThan(
-        include: include,
-        property: r'completedAt',
-        value: value,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'completedAt',
+          value: value,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      completedAtLessThan(
-    DateTime? value, {
-    bool include = false,
-  }) {
+  completedAtLessThan(DateTime? value, {bool include = false}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.lessThan(
-        include: include,
-        property: r'completedAt',
-        value: value,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'completedAt',
+          value: value,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      completedAtBetween(
+  completedAtBetween(
     DateTime? lower,
     DateTime? upper, {
     bool includeLower = true,
     bool includeUpper = true,
   }) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.between(
-        property: r'completedAt',
-        lower: lower,
-        includeLower: includeLower,
-        upper: upper,
-        includeUpper: includeUpper,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'completedAt',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      createdAtEqualTo(DateTime value) {
+  createdAtEqualTo(DateTime value) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.equalTo(
-        property: r'createdAt',
-        value: value,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'createdAt', value: value),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      createdAtGreaterThan(
-    DateTime value, {
-    bool include = false,
-  }) {
+  createdAtGreaterThan(DateTime value, {bool include = false}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.greaterThan(
-        include: include,
-        property: r'createdAt',
-        value: value,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'createdAt',
+          value: value,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      createdAtLessThan(
-    DateTime value, {
-    bool include = false,
-  }) {
+  createdAtLessThan(DateTime value, {bool include = false}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.lessThan(
-        include: include,
-        property: r'createdAt',
-        value: value,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'createdAt',
+          value: value,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      createdAtBetween(
+  createdAtBetween(
     DateTime lower,
     DateTime upper, {
     bool includeLower = true,
     bool includeUpper = true,
   }) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.between(
-        property: r'createdAt',
-        lower: lower,
-        includeLower: includeLower,
-        upper: upper,
-        includeUpper: includeUpper,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'createdAt',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      errorMessageIsNull() {
+  errorMessageIsNull() {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(const FilterCondition.isNull(
-        property: r'errorMessage',
-      ));
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'errorMessage'),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      errorMessageIsNotNull() {
+  errorMessageIsNotNull() {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(const FilterCondition.isNotNull(
-        property: r'errorMessage',
-      ));
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'errorMessage'),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      errorMessageEqualTo(
-    String? value, {
-    bool caseSensitive = true,
-  }) {
+  errorMessageEqualTo(String? value, {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.equalTo(
-        property: r'errorMessage',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'errorMessage',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      errorMessageGreaterThan(
-    String? value, {
-    bool include = false,
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.greaterThan(
-        include: include,
-        property: r'errorMessage',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
-    });
-  }
-
-  QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      errorMessageLessThan(
+  errorMessageGreaterThan(
     String? value, {
     bool include = false,
     bool caseSensitive = true,
   }) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.lessThan(
-        include: include,
-        property: r'errorMessage',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'errorMessage',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      errorMessageBetween(
+  errorMessageLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'errorMessage',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
+  errorMessageBetween(
     String? lower,
     String? upper, {
     bool includeLower = true,
@@ -772,135 +787,140 @@ extension UploadQueueItemQueryFilter
     bool caseSensitive = true,
   }) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.between(
-        property: r'errorMessage',
-        lower: lower,
-        includeLower: includeLower,
-        upper: upper,
-        includeUpper: includeUpper,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'errorMessage',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      errorMessageStartsWith(
-    String value, {
-    bool caseSensitive = true,
-  }) {
+  errorMessageStartsWith(String value, {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.startsWith(
-        property: r'errorMessage',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'errorMessage',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      errorMessageEndsWith(
-    String value, {
-    bool caseSensitive = true,
-  }) {
+  errorMessageEndsWith(String value, {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.endsWith(
-        property: r'errorMessage',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'errorMessage',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      errorMessageContains(String value, {bool caseSensitive = true}) {
+  errorMessageContains(String value, {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.contains(
-        property: r'errorMessage',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'errorMessage',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      errorMessageMatches(String pattern, {bool caseSensitive = true}) {
+  errorMessageMatches(String pattern, {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.matches(
-        property: r'errorMessage',
-        wildcard: pattern,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'errorMessage',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      errorMessageIsEmpty() {
+  errorMessageIsEmpty() {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.equalTo(
-        property: r'errorMessage',
-        value: '',
-      ));
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'errorMessage', value: ''),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      errorMessageIsNotEmpty() {
+  errorMessageIsNotEmpty() {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.greaterThan(
-        property: r'errorMessage',
-        value: '',
-      ));
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'errorMessage', value: ''),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      fileNameEqualTo(
-    String value, {
-    bool caseSensitive = true,
-  }) {
+  fileNameEqualTo(String value, {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.equalTo(
-        property: r'fileName',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'fileName',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      fileNameGreaterThan(
-    String value, {
-    bool include = false,
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.greaterThan(
-        include: include,
-        property: r'fileName',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
-    });
-  }
-
-  QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      fileNameLessThan(
+  fileNameGreaterThan(
     String value, {
     bool include = false,
     bool caseSensitive = true,
   }) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.lessThan(
-        include: include,
-        property: r'fileName',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'fileName',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      fileNameBetween(
+  fileNameLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'fileName',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
+  fileNameBetween(
     String lower,
     String upper, {
     bool includeLower = true,
@@ -908,201 +928,204 @@ extension UploadQueueItemQueryFilter
     bool caseSensitive = true,
   }) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.between(
-        property: r'fileName',
-        lower: lower,
-        includeLower: includeLower,
-        upper: upper,
-        includeUpper: includeUpper,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'fileName',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      fileNameStartsWith(
-    String value, {
-    bool caseSensitive = true,
-  }) {
+  fileNameStartsWith(String value, {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.startsWith(
-        property: r'fileName',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'fileName',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      fileNameEndsWith(
-    String value, {
-    bool caseSensitive = true,
-  }) {
+  fileNameEndsWith(String value, {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.endsWith(
-        property: r'fileName',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'fileName',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      fileNameContains(String value, {bool caseSensitive = true}) {
+  fileNameContains(String value, {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.contains(
-        property: r'fileName',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'fileName',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      fileNameMatches(String pattern, {bool caseSensitive = true}) {
+  fileNameMatches(String pattern, {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.matches(
-        property: r'fileName',
-        wildcard: pattern,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'fileName',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      fileNameIsEmpty() {
+  fileNameIsEmpty() {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.equalTo(
-        property: r'fileName',
-        value: '',
-      ));
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'fileName', value: ''),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      fileNameIsNotEmpty() {
+  fileNameIsNotEmpty() {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.greaterThan(
-        property: r'fileName',
-        value: '',
-      ));
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'fileName', value: ''),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      idEqualTo(Id value) {
+  idEqualTo(Id value) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.equalTo(
-        property: r'id',
-        value: value,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'id', value: value),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      idGreaterThan(
-    Id value, {
-    bool include = false,
-  }) {
+  idGreaterThan(Id value, {bool include = false}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.greaterThan(
-        include: include,
-        property: r'id',
-        value: value,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'id',
+          value: value,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      idLessThan(
-    Id value, {
-    bool include = false,
-  }) {
+  idLessThan(Id value, {bool include = false}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.lessThan(
-        include: include,
-        property: r'id',
-        value: value,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'id',
+          value: value,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      idBetween(
+  idBetween(
     Id lower,
     Id upper, {
     bool includeLower = true,
     bool includeUpper = true,
   }) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.between(
-        property: r'id',
-        lower: lower,
-        includeLower: includeLower,
-        upper: upper,
-        includeUpper: includeUpper,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'id',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      isVaultItemEqualTo(bool value) {
+  isVaultItemEqualTo(bool value) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.equalTo(
-        property: r'isVaultItem',
-        value: value,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'isVaultItem', value: value),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      localPathEqualTo(
-    String value, {
-    bool caseSensitive = true,
-  }) {
+  localPathEqualTo(String value, {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.equalTo(
-        property: r'localPath',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'localPath',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      localPathGreaterThan(
-    String value, {
-    bool include = false,
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.greaterThan(
-        include: include,
-        property: r'localPath',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
-    });
-  }
-
-  QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      localPathLessThan(
+  localPathGreaterThan(
     String value, {
     bool include = false,
     bool caseSensitive = true,
   }) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.lessThan(
-        include: include,
-        property: r'localPath',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'localPath',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      localPathBetween(
+  localPathLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'localPath',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
+  localPathBetween(
     String lower,
     String upper, {
     bool includeLower = true,
@@ -1110,135 +1133,140 @@ extension UploadQueueItemQueryFilter
     bool caseSensitive = true,
   }) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.between(
-        property: r'localPath',
-        lower: lower,
-        includeLower: includeLower,
-        upper: upper,
-        includeUpper: includeUpper,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'localPath',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      localPathStartsWith(
-    String value, {
-    bool caseSensitive = true,
-  }) {
+  localPathStartsWith(String value, {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.startsWith(
-        property: r'localPath',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'localPath',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      localPathEndsWith(
-    String value, {
-    bool caseSensitive = true,
-  }) {
+  localPathEndsWith(String value, {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.endsWith(
-        property: r'localPath',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'localPath',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      localPathContains(String value, {bool caseSensitive = true}) {
+  localPathContains(String value, {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.contains(
-        property: r'localPath',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'localPath',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      localPathMatches(String pattern, {bool caseSensitive = true}) {
+  localPathMatches(String pattern, {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.matches(
-        property: r'localPath',
-        wildcard: pattern,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'localPath',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      localPathIsEmpty() {
+  localPathIsEmpty() {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.equalTo(
-        property: r'localPath',
-        value: '',
-      ));
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'localPath', value: ''),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      localPathIsNotEmpty() {
+  localPathIsNotEmpty() {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.greaterThan(
-        property: r'localPath',
-        value: '',
-      ));
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'localPath', value: ''),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      progressEqualTo(
-    double value, {
-    double epsilon = Query.epsilon,
-  }) {
+  progressEqualTo(double value, {double epsilon = Query.epsilon}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.equalTo(
-        property: r'progress',
-        value: value,
-        epsilon: epsilon,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'progress',
+          value: value,
+          epsilon: epsilon,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      progressGreaterThan(
-    double value, {
-    bool include = false,
-    double epsilon = Query.epsilon,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.greaterThan(
-        include: include,
-        property: r'progress',
-        value: value,
-        epsilon: epsilon,
-      ));
-    });
-  }
-
-  QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      progressLessThan(
+  progressGreaterThan(
     double value, {
     bool include = false,
     double epsilon = Query.epsilon,
   }) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.lessThan(
-        include: include,
-        property: r'progress',
-        value: value,
-        epsilon: epsilon,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'progress',
+          value: value,
+          epsilon: epsilon,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      progressBetween(
+  progressLessThan(
+    double value, {
+    bool include = false,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'progress',
+          value: value,
+          epsilon: epsilon,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
+  progressBetween(
     double lower,
     double upper, {
     bool includeLower = true,
@@ -1246,121 +1274,125 @@ extension UploadQueueItemQueryFilter
     double epsilon = Query.epsilon,
   }) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.between(
-        property: r'progress',
-        lower: lower,
-        includeLower: includeLower,
-        upper: upper,
-        includeUpper: includeUpper,
-        epsilon: epsilon,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'progress',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          epsilon: epsilon,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      retryCountEqualTo(int value) {
+  retryCountEqualTo(int value) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.equalTo(
-        property: r'retryCount',
-        value: value,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'retryCount', value: value),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      retryCountGreaterThan(
-    int value, {
-    bool include = false,
-  }) {
+  retryCountGreaterThan(int value, {bool include = false}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.greaterThan(
-        include: include,
-        property: r'retryCount',
-        value: value,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'retryCount',
+          value: value,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      retryCountLessThan(
-    int value, {
-    bool include = false,
-  }) {
+  retryCountLessThan(int value, {bool include = false}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.lessThan(
-        include: include,
-        property: r'retryCount',
-        value: value,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'retryCount',
+          value: value,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      retryCountBetween(
+  retryCountBetween(
     int lower,
     int upper, {
     bool includeLower = true,
     bool includeUpper = true,
   }) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.between(
-        property: r'retryCount',
-        lower: lower,
-        includeLower: includeLower,
-        upper: upper,
-        includeUpper: includeUpper,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'retryCount',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      statusEqualTo(
-    UploadStatus value, {
-    bool caseSensitive = true,
-  }) {
+  statusEqualTo(UploadStatus value, {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.equalTo(
-        property: r'status',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'status',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      statusGreaterThan(
-    UploadStatus value, {
-    bool include = false,
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.greaterThan(
-        include: include,
-        property: r'status',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
-    });
-  }
-
-  QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      statusLessThan(
+  statusGreaterThan(
     UploadStatus value, {
     bool include = false,
     bool caseSensitive = true,
   }) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.lessThan(
-        include: include,
-        property: r'status',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'status',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      statusBetween(
+  statusLessThan(
+    UploadStatus value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'status',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
+  statusBetween(
     UploadStatus lower,
     UploadStatus upper, {
     bool includeLower = true,
@@ -1368,84 +1400,86 @@ extension UploadQueueItemQueryFilter
     bool caseSensitive = true,
   }) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.between(
-        property: r'status',
-        lower: lower,
-        includeLower: includeLower,
-        upper: upper,
-        includeUpper: includeUpper,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'status',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      statusStartsWith(
-    String value, {
-    bool caseSensitive = true,
-  }) {
+  statusStartsWith(String value, {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.startsWith(
-        property: r'status',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'status',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      statusEndsWith(
-    String value, {
-    bool caseSensitive = true,
-  }) {
+  statusEndsWith(String value, {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.endsWith(
-        property: r'status',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'status',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      statusContains(String value, {bool caseSensitive = true}) {
+  statusContains(String value, {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.contains(
-        property: r'status',
-        value: value,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'status',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      statusMatches(String pattern, {bool caseSensitive = true}) {
+  statusMatches(String pattern, {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.matches(
-        property: r'status',
-        wildcard: pattern,
-        caseSensitive: caseSensitive,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'status',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      statusIsEmpty() {
+  statusIsEmpty() {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.equalTo(
-        property: r'status',
-        value: '',
-      ));
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'status', value: ''),
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterFilterCondition>
-      statusIsNotEmpty() {
+  statusIsNotEmpty() {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.greaterThan(
-        property: r'status',
-        value: '',
-      ));
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'status', value: ''),
+      );
     });
   }
 }
@@ -1465,133 +1499,133 @@ extension UploadQueueItemQuerySortBy
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      sortByAlbumIdDesc() {
+  sortByAlbumIdDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'albumId', Sort.desc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      sortByCloudTargetId() {
+  sortByCloudTargetId() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'cloudTargetId', Sort.asc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      sortByCloudTargetIdDesc() {
+  sortByCloudTargetIdDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'cloudTargetId', Sort.desc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      sortByCompletedAt() {
+  sortByCompletedAt() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'completedAt', Sort.asc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      sortByCompletedAtDesc() {
+  sortByCompletedAtDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'completedAt', Sort.desc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      sortByCreatedAt() {
+  sortByCreatedAt() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'createdAt', Sort.asc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      sortByCreatedAtDesc() {
+  sortByCreatedAtDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'createdAt', Sort.desc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      sortByErrorMessage() {
+  sortByErrorMessage() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'errorMessage', Sort.asc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      sortByErrorMessageDesc() {
+  sortByErrorMessageDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'errorMessage', Sort.desc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      sortByFileName() {
+  sortByFileName() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'fileName', Sort.asc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      sortByFileNameDesc() {
+  sortByFileNameDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'fileName', Sort.desc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      sortByIsVaultItem() {
+  sortByIsVaultItem() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'isVaultItem', Sort.asc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      sortByIsVaultItemDesc() {
+  sortByIsVaultItemDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'isVaultItem', Sort.desc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      sortByLocalPath() {
+  sortByLocalPath() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'localPath', Sort.asc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      sortByLocalPathDesc() {
+  sortByLocalPathDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'localPath', Sort.desc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      sortByProgress() {
+  sortByProgress() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'progress', Sort.asc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      sortByProgressDesc() {
+  sortByProgressDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'progress', Sort.desc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      sortByRetryCount() {
+  sortByRetryCount() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'retryCount', Sort.asc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      sortByRetryCountDesc() {
+  sortByRetryCountDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'retryCount', Sort.desc);
     });
@@ -1604,7 +1638,7 @@ extension UploadQueueItemQuerySortBy
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      sortByStatusDesc() {
+  sortByStatusDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'status', Sort.desc);
     });
@@ -1620,77 +1654,77 @@ extension UploadQueueItemQuerySortThenBy
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      thenByAlbumIdDesc() {
+  thenByAlbumIdDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'albumId', Sort.desc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      thenByCloudTargetId() {
+  thenByCloudTargetId() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'cloudTargetId', Sort.asc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      thenByCloudTargetIdDesc() {
+  thenByCloudTargetIdDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'cloudTargetId', Sort.desc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      thenByCompletedAt() {
+  thenByCompletedAt() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'completedAt', Sort.asc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      thenByCompletedAtDesc() {
+  thenByCompletedAtDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'completedAt', Sort.desc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      thenByCreatedAt() {
+  thenByCreatedAt() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'createdAt', Sort.asc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      thenByCreatedAtDesc() {
+  thenByCreatedAtDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'createdAt', Sort.desc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      thenByErrorMessage() {
+  thenByErrorMessage() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'errorMessage', Sort.asc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      thenByErrorMessageDesc() {
+  thenByErrorMessageDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'errorMessage', Sort.desc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      thenByFileName() {
+  thenByFileName() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'fileName', Sort.asc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      thenByFileNameDesc() {
+  thenByFileNameDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'fileName', Sort.desc);
     });
@@ -1709,56 +1743,56 @@ extension UploadQueueItemQuerySortThenBy
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      thenByIsVaultItem() {
+  thenByIsVaultItem() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'isVaultItem', Sort.asc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      thenByIsVaultItemDesc() {
+  thenByIsVaultItemDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'isVaultItem', Sort.desc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      thenByLocalPath() {
+  thenByLocalPath() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'localPath', Sort.asc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      thenByLocalPathDesc() {
+  thenByLocalPathDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'localPath', Sort.desc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      thenByProgress() {
+  thenByProgress() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'progress', Sort.asc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      thenByProgressDesc() {
+  thenByProgressDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'progress', Sort.desc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      thenByRetryCount() {
+  thenByRetryCount() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'retryCount', Sort.asc);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      thenByRetryCountDesc() {
+  thenByRetryCountDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'retryCount', Sort.desc);
     });
@@ -1771,7 +1805,7 @@ extension UploadQueueItemQuerySortThenBy
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QAfterSortBy>
-      thenByStatusDesc() {
+  thenByStatusDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'status', Sort.desc);
     });
@@ -1780,79 +1814,84 @@ extension UploadQueueItemQuerySortThenBy
 
 extension UploadQueueItemQueryWhereDistinct
     on QueryBuilder<UploadQueueItem, UploadQueueItem, QDistinct> {
-  QueryBuilder<UploadQueueItem, UploadQueueItem, QDistinct> distinctByAlbumId(
-      {bool caseSensitive = true}) {
+  QueryBuilder<UploadQueueItem, UploadQueueItem, QDistinct> distinctByAlbumId({
+    bool caseSensitive = true,
+  }) {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'albumId', caseSensitive: caseSensitive);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QDistinct>
-      distinctByCloudTargetId({bool caseSensitive = true}) {
+  distinctByCloudTargetId({bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addDistinctBy(r'cloudTargetId',
-          caseSensitive: caseSensitive);
+      return query.addDistinctBy(
+        r'cloudTargetId',
+        caseSensitive: caseSensitive,
+      );
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QDistinct>
-      distinctByCompletedAt() {
+  distinctByCompletedAt() {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'completedAt');
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QDistinct>
-      distinctByCreatedAt() {
+  distinctByCreatedAt() {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'createdAt');
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QDistinct>
-      distinctByErrorMessage({bool caseSensitive = true}) {
+  distinctByErrorMessage({bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'errorMessage', caseSensitive: caseSensitive);
     });
   }
 
-  QueryBuilder<UploadQueueItem, UploadQueueItem, QDistinct> distinctByFileName(
-      {bool caseSensitive = true}) {
+  QueryBuilder<UploadQueueItem, UploadQueueItem, QDistinct> distinctByFileName({
+    bool caseSensitive = true,
+  }) {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'fileName', caseSensitive: caseSensitive);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QDistinct>
-      distinctByIsVaultItem() {
+  distinctByIsVaultItem() {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'isVaultItem');
     });
   }
 
-  QueryBuilder<UploadQueueItem, UploadQueueItem, QDistinct> distinctByLocalPath(
-      {bool caseSensitive = true}) {
+  QueryBuilder<UploadQueueItem, UploadQueueItem, QDistinct>
+  distinctByLocalPath({bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'localPath', caseSensitive: caseSensitive);
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QDistinct>
-      distinctByProgress() {
+  distinctByProgress() {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'progress');
     });
   }
 
   QueryBuilder<UploadQueueItem, UploadQueueItem, QDistinct>
-      distinctByRetryCount() {
+  distinctByRetryCount() {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'retryCount');
     });
   }
 
-  QueryBuilder<UploadQueueItem, UploadQueueItem, QDistinct> distinctByStatus(
-      {bool caseSensitive = true}) {
+  QueryBuilder<UploadQueueItem, UploadQueueItem, QDistinct> distinctByStatus({
+    bool caseSensitive = true,
+  }) {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'status', caseSensitive: caseSensitive);
     });
@@ -1874,28 +1913,28 @@ extension UploadQueueItemQueryProperty
   }
 
   QueryBuilder<UploadQueueItem, String, QQueryOperations>
-      cloudTargetIdProperty() {
+  cloudTargetIdProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'cloudTargetId');
     });
   }
 
   QueryBuilder<UploadQueueItem, DateTime?, QQueryOperations>
-      completedAtProperty() {
+  completedAtProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'completedAt');
     });
   }
 
   QueryBuilder<UploadQueueItem, DateTime, QQueryOperations>
-      createdAtProperty() {
+  createdAtProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'createdAt');
     });
   }
 
   QueryBuilder<UploadQueueItem, String?, QQueryOperations>
-      errorMessageProperty() {
+  errorMessageProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'errorMessage');
     });
@@ -1932,7 +1971,7 @@ extension UploadQueueItemQueryProperty
   }
 
   QueryBuilder<UploadQueueItem, UploadStatus, QQueryOperations>
-      statusProperty() {
+  statusProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'status');
     });

@@ -31,6 +31,7 @@ class AlbumCoverThumbnail extends ConsumerWidget {
     // RepaintBoundary stops sibling card repaints during decode (#Step 3).
     return RepaintBoundary(
       child: coverAsync.when(
+        skipLoadingOnReload: true,
         loading: () => const ShimmerBox(),
         error: (_, __) => _fallbackIcon(context),
         data: (bytes) {
@@ -54,10 +55,12 @@ class AlbumCoverThumbnail extends ConsumerWidget {
   Widget _fallbackIcon(BuildContext context) {
     return ColoredBox(
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
-      child: Icon(
-        Icons.photo_album_outlined,
-        size: 40,
-        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.4),
+      child: Center(
+        child: Image.asset(
+          'assets/images/placeholder.png',
+          width: 56,
+          height: 56,
+        ),
       ),
     );
   }

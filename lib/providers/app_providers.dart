@@ -46,18 +46,22 @@ final uploadRepositoryProvider = Provider((ref) => UploadRepository());
 
 // ── Albums ─────────────────────────────────────────────────────────────────
 
-final albumCoverServiceProvider =
-    Provider((ref) => AlbumCoverService.instance);
+final albumCoverServiceProvider = Provider((ref) => AlbumCoverService.instance);
+
+/// Bumped whenever the device's media changes, to reload albums and grids.
+final mediaRevisionProvider = StateProvider<int>((ref) => 0);
 
 final albumsProvider = FutureProvider<List<AlbumModel>>((ref) async {
+  ref.watch(mediaRevisionProvider);
   final repo = ref.watch(albumRepositoryProvider);
   final datasource = ref.watch(photoDatasourceProvider);
   final sortMode = ref.watch(albumSortModeProvider);
   final permission = await datasource.requestPermission();
   if (!permission.hasAccess) return [];
   var albums = await repo.getAlbums();
-  final hiddenAlbumIds =
-      await ref.watch(hiddenAlbumsStoreProvider).getHiddenAlbumIds();
+  final hiddenAlbumIds = await ref
+      .watch(hiddenAlbumsStoreProvider)
+      .getHiddenAlbumIds();
   albums = albums.where((a) => !hiddenAlbumIds.contains(a.id)).toList();
 
   switch (sortMode) {
@@ -86,26 +90,28 @@ final albumsProvider = FutureProvider<List<AlbumModel>>((ref) async {
   }
 
   unawaited(
-    ref.read(albumCoverServiceProvider).preloadCovers(
-          albums
-              .map((a) => (id: a.id, path: a.assetPath))
-              .toList(),
+    ref
+        .read(albumCoverServiceProvider)
+        .preloadCovers(
+          albums.map((a) => (id: a.id, path: a.assetPath)).toList(),
         ),
   );
   _scheduleThumbnailWarm(albums);
-  return albums;
+  // Camera always first; everything else keeps the chosen sort.
+  bool isCamera(AlbumModel a) => a.name.toLowerCase() == 'camera';
+  return [...albums.where(isCamera), ...albums.where((a) => !isCamera(a))];
 });
 
 /// Kicks off low-priority background thumbnail warming after albums load.
 void _scheduleThumbnailWarm(List<AlbumModel> albums) {
-  unawaited(
-    ThumbnailPrefetchService.instance.warmAlbumsInBackground(albums),
-  );
+  unawaited(ThumbnailPrefetchService.instance.warmAlbumsInBackground(albums));
 }
 
 /// Stable per-album cover future — survives card rebuilds (#Step 1 fix).
-final albumCoverProvider =
-    FutureProvider.family<Uint8List?, String>((ref, albumId) async {
+final albumCoverProvider = FutureProvider.family<Uint8List?, String>((
+  ref,
+  albumId,
+) async {
   final albums = await ref.watch(albumsProvider.future);
   AlbumModel? album;
   for (final a in albums) {
@@ -115,10 +121,9 @@ final albumCoverProvider =
     }
   }
   if (album == null || album.assetCount == 0) return null;
-  return ref.read(albumCoverServiceProvider).getAlbumCoverThumbnail(
-        album.assetPath,
-        album.id,
-      );
+  return ref
+      .read(albumCoverServiceProvider)
+      .getAlbumCoverThumbnail(album.assetPath, album.id);
 });
 
 /// Stable lock check — inline FutureProvider was recreating every rebuild (#Step 1).
@@ -126,8 +131,10 @@ final albumLockedProvider = FutureProvider.family<bool, String>((ref, albumId) {
   return ref.read(lockRepositoryProvider).isAlbumLocked(albumId);
 });
 
-final albumSizeProvider =
-    FutureProvider.family<int, AlbumModel>((ref, album) async {
+final albumSizeProvider = FutureProvider.family<int, AlbumModel>((
+  ref,
+  album,
+) async {
   return ref.watch(albumRepositoryProvider).getAlbumSize(album);
 });
 
@@ -135,8 +142,8 @@ final albumSizeProvider =
 
 final appLockEnabledProvider =
     StateNotifierProvider<AppLockEnabledNotifier, bool>((ref) {
-  return AppLockEnabledNotifier();
-});
+      return AppLockEnabledNotifier();
+    });
 
 class AppLockEnabledNotifier extends StateNotifier<bool> {
   AppLockEnabledNotifier() : super(false) {
@@ -160,9 +167,12 @@ final appLockedProvider = StateProvider<bool>((ref) => false);
 // ── Album grid density (pinch-to-zoom, persisted per album) ──────────────────
 
 final albumGridColumnsProvider =
-    StateNotifierProvider.family<AlbumGridNotifier, int, String>((ref, albumId) {
-  return AlbumGridNotifier(albumId);
-});
+    StateNotifierProvider.family<AlbumGridNotifier, int, String>((
+      ref,
+      albumId,
+    ) {
+      return AlbumGridNotifier(albumId);
+    });
 
 class AlbumGridNotifier extends StateNotifier<int> {
   AlbumGridNotifier(this.albumId) : super(4) {
@@ -194,8 +204,8 @@ final lockTimeoutProvider = FutureProvider<int>((ref) async {
 
 final uploadQueueProvider =
     StateNotifierProvider<UploadQueueNotifier, List<UploadQueueItem>>((ref) {
-  return UploadQueueNotifier(ref.watch(uploadRepositoryProvider));
-});
+      return UploadQueueNotifier(ref.watch(uploadRepositoryProvider));
+    });
 
 class UploadQueueNotifier extends StateNotifier<List<UploadQueueItem>> {
   UploadQueueNotifier(this._repo) : super([]) {
@@ -220,20 +230,22 @@ class UploadQueueNotifier extends StateNotifier<List<UploadQueueItem>> {
 
 // ── Theme ──────────────────────────────────────────────────────────────────
 
-final themeModeProvider = StateNotifierProvider<AppThemeModeNotifier, AppThemeMode>(
-  (ref) => AppThemeModeNotifier(),
-);
+final themeModeProvider =
+    StateNotifierProvider<AppThemeModeNotifier, AppThemeMode>(
+      (ref) => AppThemeModeNotifier(),
+    );
 
 enum AppThemeMode { system, light, dark }
 
 class AppThemeModeNotifier extends StateNotifier<AppThemeMode> {
-  AppThemeModeNotifier() : super(AppThemeMode.light) {
+  AppThemeModeNotifier() : super(AppThemeMode.system) {
     _load();
   }
 
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
-    final index = prefs.getInt(AppConstants.prefThemeMode) ?? AppThemeMode.light.index;
+    final index =
+        prefs.getInt(AppConstants.prefThemeMode) ?? AppThemeMode.system.index;
     state = AppThemeMode.values[index];
   }
 
@@ -258,8 +270,8 @@ final forcePinResetProvider = FutureProvider<bool>((ref) async {
 
 final albumSortModeProvider =
     StateNotifierProvider<AlbumSortModeNotifier, AlbumSortMode>((ref) {
-  return AlbumSortModeNotifier();
-});
+      return AlbumSortModeNotifier();
+    });
 
 class AlbumSortModeNotifier extends StateNotifier<AlbumSortMode> {
   AlbumSortModeNotifier() : super(AlbumSortMode.nameAsc) {
@@ -269,7 +281,8 @@ class AlbumSortModeNotifier extends StateNotifier<AlbumSortMode> {
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
     final index = prefs.getInt(AppConstants.prefAlbumSortMode) ?? 0;
-    state = AlbumSortMode.values[index.clamp(0, AlbumSortMode.values.length - 1)];
+    state =
+        AlbumSortMode.values[index.clamp(0, AlbumSortMode.values.length - 1)];
   }
 
   Future<void> setMode(AlbumSortMode mode) async {
@@ -283,8 +296,8 @@ class AlbumSortModeNotifier extends StateNotifier<AlbumSortMode> {
 
 final autoPlayNextVideoProvider =
     StateNotifierProvider<AutoPlayNextVideoNotifier, bool>((ref) {
-  return AutoPlayNextVideoNotifier();
-});
+      return AutoPlayNextVideoNotifier();
+    });
 
 class AutoPlayNextVideoNotifier extends StateNotifier<bool> {
   AutoPlayNextVideoNotifier() : super(true) {

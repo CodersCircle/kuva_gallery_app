@@ -23,10 +23,10 @@ class VaultRepository {
     EncryptionService? encryptionService,
     Isar? isar,
     HiddenAlbumsStore? hiddenAlbumsStore,
-  })  : _photo = photoDatasource ?? PhotoManagerDatasource(),
-        _encryption = encryptionService ?? EncryptionService(),
-        _isar = isar,
-        _hiddenAlbums = hiddenAlbumsStore ?? HiddenAlbumsStore();
+  }) : _photo = photoDatasource ?? PhotoManagerDatasource(),
+       _encryption = encryptionService ?? EncryptionService(),
+       _isar = isar,
+       _hiddenAlbums = hiddenAlbumsStore ?? HiddenAlbumsStore();
 
   final PhotoManagerDatasource _photo;
   final EncryptionService _encryption;
@@ -69,7 +69,8 @@ class VaultRepository {
       await encryptedFile.parent.create(recursive: true);
       await encryptedFile.writeAsBytes(encryptedBytes, flush: true);
 
-      final writtenOk = await encryptedFile.exists() &&
+      final writtenOk =
+          await encryptedFile.exists() &&
           (await encryptedFile.length()) == encryptedBytes.length;
       if (!writtenOk) {
         if (await encryptedFile.exists()) await encryptedFile.delete();
@@ -240,8 +241,7 @@ class VaultRepository {
 
   Future<void> _maybeUnmarkAlbum(String albumId) async {
     final db = await _db;
-    final count =
-        await db.hiddenItems.filter().albumIdEqualTo(albumId).count();
+    final count = await db.hiddenItems.filter().albumIdEqualTo(albumId).count();
     if (count == 0) {
       await _hiddenAlbums.unmarkAlbum(albumId);
     }
@@ -270,7 +270,8 @@ class VaultRepository {
     await encryptedFile.parent.create(recursive: true);
     await encryptedFile.writeAsBytes(encryptedBytes, flush: true);
 
-    final writtenOk = await encryptedFile.exists() &&
+    final writtenOk =
+        await encryptedFile.exists() &&
         (await encryptedFile.length()) == encryptedBytes.length;
     if (!writtenOk) {
       if (await encryptedFile.exists()) await encryptedFile.delete();
@@ -305,7 +306,10 @@ class VaultRepository {
   }
 
   @visibleForTesting
-  Future<Uint8List> decryptVaultBytesForTest(HiddenItem item, String pin) async {
+  Future<Uint8List> decryptVaultBytesForTest(
+    HiddenItem item,
+    String pin,
+  ) async {
     final keyBytes = await _encryption.deriveKeyBytes(pin);
     final encryptedBytes = await File(item.encryptedPath).readAsBytes();
     return compute(

@@ -15,7 +15,8 @@ class AlbumUsageService {
         .filter()
         .albumIdEqualTo(albumId)
         .findFirst();
-    final row = existing ?? AlbumUsageStats()..albumId = albumId;
+    final row = existing ?? AlbumUsageStats()
+      ..albumId = albumId;
     row.openCount += 1;
     row.lastOpenedAt = DateTime.now();
     await db.writeTxn(() async {

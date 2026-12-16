@@ -33,10 +33,10 @@ class AppConstants {
   static const int albumGridMin = 2;
   static const int albumGridMax = 10;
 
-  // PIN — fixed 4-digit format (schema v2)
-  static const int pinLength = 4;
+  // PIN — new PINs are 6 digits; older 4-digit ones still unlock.
+  static const int pinLength = 6;
   static const int pinMinLength = 4;
-  static const int pinMaxLength = 4;
+  static const int pinMaxLength = 6;
   static const int currentPinSchemaVersion = 2;
 
   // Upload queue

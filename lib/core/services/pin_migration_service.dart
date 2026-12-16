@@ -6,7 +6,7 @@ import 'pin_service.dart';
 /// Migrates legacy 6-digit PINs to the fixed 4-digit schema.
 class PinMigrationService {
   PinMigrationService({PinService? pinService})
-      : _pinService = pinService ?? PinService();
+    : _pinService = pinService ?? PinService();
 
   final PinService _pinService;
 

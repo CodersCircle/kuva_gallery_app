@@ -26,7 +26,8 @@ Future<void> simulateHidePipeline({
   await vaultFile.writeAsBytes(encryptedBytes, flush: true);
 
   final writtenOk =
-      await vaultFile.exists() && (await vaultFile.length()) == encryptedBytes.length;
+      await vaultFile.exists() &&
+      (await vaultFile.length()) == encryptedBytes.length;
   if (!writtenOk) {
     if (await vaultFile.exists()) await vaultFile.delete();
     throw StateError('Vault write verification failed');
@@ -72,8 +73,9 @@ void main() {
 
       var passed = 0;
       for (final entry in originals.entries) {
-        final encryptedBytes =
-            await File('${vaultDir.path}/${entry.key}').readAsBytes();
+        final encryptedBytes = await File(
+          '${vaultDir.path}/${entry.key}',
+        ).readAsBytes();
         final restored = await compute(
           decryptBytesInIsolate,
           CipherPayload(data: encryptedBytes, keyBytes: keyBytes),

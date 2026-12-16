@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:hugeicons/hugeicons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:photo_manager/photo_manager.dart' show ThumbnailSize;
 import 'package:photo_manager_image_provider/photo_manager_image_provider.dart';
@@ -8,6 +10,8 @@ import '../../core/services/share_service.dart';
 import '../../core/services/thumbnail_cache_service.dart';
 import '../../domain/models/media_asset.dart';
 import '../../providers/app_providers.dart';
+import '../widgets/delete_to_bin.dart';
+import 'image_edit.dart';
 import 'pro_video_player.dart';
 
 /// Full-screen photo/video viewer — PageView so video controls receive touches.
@@ -28,11 +32,21 @@ class MediaViewerScreen extends ConsumerStatefulWidget {
 class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
   late final PageController _pageController;
   late int _currentIndex;
+  // A copy: deleting here must not mutate the caller's list.
+  late final _assets = [...widget.assets];
 
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setSystemUIOverlayStyle(
+      const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarContrastEnforced: false,
+      ),
+    );
     _pageController = PageController(initialPage: widget.initialIndex);
     WidgetsBinding.instance.addPostFrameCallback((_) => _precacheNeighbors());
   }
@@ -40,16 +54,16 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
   static const _viewSize = ThumbnailSize(1600, 1600);
 
   ImageProvider _providerFor(MediaAsset a) => AssetEntityImageProvider(
-        a.entity,
-        isOriginal: false,
-        thumbnailSize: _viewSize,
-      );
+    a.entity,
+    isOriginal: false,
+    thumbnailSize: _viewSize,
+  );
 
   void _precacheNeighbors() {
     if (!mounted) return;
     for (final i in [_currentIndex - 1, _currentIndex, _currentIndex + 1]) {
-      if (i < 0 || i >= widget.assets.length) continue;
-      final a = widget.assets[i];
+      if (i < 0 || i >= _assets.length) continue;
+      final a = _assets[i];
       if (a.isVideo) continue;
       precacheImage(_providerFor(a), context).catchError((_) {});
     }
@@ -57,6 +71,10 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
 
   @override
   void dispose() {
+    SystemChrome.setEnabledSystemUIMode(
+      SystemUiMode.manual,
+      overlays: SystemUiOverlay.values,
+    );
     _pageController.dispose();
     super.dispose();
   }
@@ -65,8 +83,8 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
     final autoPlay = ref.read(autoPlayNextVideoProvider);
     if (!autoPlay) return;
 
-    for (var i = _currentIndex + 1; i < widget.assets.length; i++) {
-      if (widget.assets[i].isVideo) {
+    for (var i = _currentIndex + 1; i < _assets.length; i++) {
+      if (_assets[i].isVideo) {
         _pageController.animateToPage(
           i,
           duration: const Duration(milliseconds: 300),
@@ -78,64 +96,139 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
   }
 
   Future<void> _shareCurrent() async {
-    final asset = widget.assets[_currentIndex];
-    await ShareService.instance.shareAssets(
-      [asset.entity],
-      context: context,
-    );
+    final asset = _assets[_currentIndex];
+    await ShareService.instance.shareAssets([asset.entity], context: context);
+  }
+
+  Future<void> _deleteCurrent() async {
+    final asset = _assets[_currentIndex];
+    final moved = await deleteToBin(context, [asset.entity]);
+    if (moved.isEmpty || !mounted) return;
+    ref.invalidate(albumsProvider);
+    if (_assets.length == 1) {
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() {
+      _assets.removeWhere((a) => a.id == asset.id);
+      _currentIndex = _currentIndex.clamp(0, _assets.length - 1);
+    });
+    _pageController.jumpToPage(_currentIndex);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: Colors.black54,
-        foregroundColor: Colors.white,
-        title: Text('${_currentIndex + 1} / ${widget.assets.length}'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.share_outlined),
-            tooltip: 'Share',
-            onPressed: _shareCurrent,
+      extendBody: true,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          PageView.builder(
+            controller: _pageController,
+            itemCount: _assets.length,
+            onPageChanged: (i) {
+              setState(() => _currentIndex = i);
+              _precacheNeighbors();
+            },
+            itemBuilder: (context, index) {
+              final asset = _assets[index];
+              if (asset.isVideo) {
+                return ProVideoPlayer(
+                  key: ValueKey(asset.id),
+                  asset: asset,
+                  onVideoEnded: index == _currentIndex ? _onVideoEnded : null,
+                );
+              }
+              return PhotoView(
+                key: ValueKey(asset.id),
+                imageProvider: _providerFor(asset),
+                loadingBuilder: (context, event) {
+                  final thumb = ThumbnailCacheService.instance.memoryGet(
+                    asset.id,
+                    thumbnailSizeForColumns(4),
+                  );
+                  if (thumb == null) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  return Center(
+                    child: Image.memory(thumb, fit: BoxFit.contain),
+                  );
+                },
+                initialScale: PhotoViewComputedScale.contained,
+                minScale: PhotoViewComputedScale.contained * 0.5,
+                maxScale: PhotoViewComputedScale.covered * 3,
+                backgroundDecoration: const BoxDecoration(color: Colors.black),
+              );
+            },
+          ),
+          Positioned(
+            top: MediaQuery.paddingOf(context).top + 8,
+            left: 12,
+            right: 12,
+            child: Row(
+              children: [
+                _GlassButton(
+                  icon: HugeIcons.strokeRoundedArrowLeft01,
+                  onTap: () => Navigator.of(context).maybePop(),
+                ),
+                const Spacer(),
+                _GlassButton(
+                  icon: HugeIcons.strokeRoundedDelete02,
+                  onTap: _deleteCurrent,
+                ),
+                const SizedBox(width: 10),
+                if (!_assets[_currentIndex].isVideo) ...[
+                  _GlassButton(
+                    icon: HugeIcons.strokeRoundedBackground,
+                    onTap: () => removeBackground(
+                      context,
+                      _assets[_currentIndex].entity,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  _GlassButton(
+                    icon: HugeIcons.strokeRoundedImageCrop,
+                    onTap: () =>
+                        editImage(context, _assets[_currentIndex].entity),
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                _GlassButton(
+                  icon: HugeIcons.strokeRoundedShare08,
+                  onTap: _shareCurrent,
+                ),
+              ],
+            ),
           ),
         ],
       ),
-      body: PageView.builder(
-        controller: _pageController,
-        itemCount: widget.assets.length,
-        onPageChanged: (i) {
-          setState(() => _currentIndex = i);
-          _precacheNeighbors();
-        },
-        itemBuilder: (context, index) {
-          final asset = widget.assets[index];
-          if (asset.isVideo) {
-            return ProVideoPlayer(
-              key: ValueKey(asset.id),
-              asset: asset,
-              onVideoEnded:
-                  index == _currentIndex ? _onVideoEnded : null,
-            );
-          }
-          return PhotoView(
-            imageProvider: _providerFor(asset),
-            loadingBuilder: (context, event) {
-              final thumb = ThumbnailCacheService.instance.memoryGet(
-                asset.id,
-                thumbnailSizeForColumns(4),
-              );
-              if (thumb == null) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              return Center(child: Image.memory(thumb, fit: BoxFit.contain));
-            },
-            initialScale: PhotoViewComputedScale.contained,
-            minScale: PhotoViewComputedScale.contained * 0.5,
-            maxScale: PhotoViewComputedScale.covered * 3,
-            backgroundDecoration: const BoxDecoration(color: Colors.black),
-          );
-        },
+    );
+  }
+}
+
+class _GlassButton extends StatelessWidget {
+  const _GlassButton({required this.icon, required this.onTap});
+
+  final List<List<dynamic>> icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.black54,
+      shape: const RoundedSuperellipseBorder(
+        borderRadius: BorderRadius.all(Radius.circular(14)),
+      ),
+      child: InkWell(
+        customBorder: const RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.all(Radius.circular(14)),
+        ),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: HugeIcon(icon: icon, color: Colors.white, size: 22),
+        ),
       ),
     );
   }

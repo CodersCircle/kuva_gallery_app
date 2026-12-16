@@ -9,12 +9,13 @@ import '../constants/app_constants.dart';
 /// PIN hashing and verification using SHA-256 + random salt.
 class PinService {
   PinService({FlutterSecureStorage? storage})
-      : _storage = storage ?? const FlutterSecureStorage();
+    : _storage = storage ?? const FlutterSecureStorage();
 
   final FlutterSecureStorage _storage;
 
   static bool isValidFormat(String pin) {
-    return pin.length == AppConstants.pinLength &&
+    return (pin.length == AppConstants.pinMinLength ||
+            pin.length == AppConstants.pinLength) &&
         RegExp(r'^\d+$').hasMatch(pin);
   }
 

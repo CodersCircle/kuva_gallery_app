@@ -28,7 +28,7 @@ class GlassAppBar extends StatelessWidget implements PreferredSizeWidget {
           leading: leading,
           title: title,
           actions: actions,
-          backgroundColor: AppTheme.glassSurface(context),
+          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
           elevation: 0,
           scrolledUnderElevation: 0,
           surfaceTintColor: Colors.transparent,

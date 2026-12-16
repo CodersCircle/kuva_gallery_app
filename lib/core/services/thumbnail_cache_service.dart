@@ -7,17 +7,10 @@ import 'package:path_provider/path_provider.dart';
 import 'package:photo_manager/photo_manager.dart';
 
 /// Thumbnail load outcome for UI branching.
-enum ThumbnailLoadStatus {
-  success,
-  retryable,
-  unavailable,
-}
+enum ThumbnailLoadStatus { success, retryable, unavailable }
 
 class ThumbnailLoadResult {
-  const ThumbnailLoadResult({
-    required this.status,
-    this.bytes,
-  });
+  const ThumbnailLoadResult({required this.status, this.bytes});
 
   final ThumbnailLoadStatus status;
   final Uint8List? bytes;
@@ -204,7 +197,10 @@ class ThumbnailCacheService {
     }
 
     Uint8List? bytes;
-    for (var attempt = 0; attempt <= _backoffDelays.length; attempt++) {
+    // Videos / cloud stubs can hang: one 10 s try, never 4 retries.
+    final isVideo = entity.type == AssetType.video;
+    final maxAttempt = isVideo ? 0 : _backoffDelays.length;
+    for (var attempt = 0; attempt <= maxAttempt; attempt++) {
       await _acquireSlot(priority);
       try {
         // Tile scrolled away while queued — skip the native work entirely.
@@ -214,12 +210,12 @@ class ThumbnailCacheService {
             status: ThumbnailLoadStatus.retryable,
           );
         }
-        bytes = await _fetchNative(entity, size, attempt);
+        bytes = await _fetchNative(entity, size, attempt, isVideo);
       } finally {
         _releaseSlot();
       }
       if (bytes != null) break;
-      if (attempt < _backoffDelays.length) {
+      if (attempt < maxAttempt) {
         await Future<void>.delayed(_backoffDelays[attempt]);
       }
     }
@@ -253,7 +249,7 @@ class ThumbnailCacheService {
       if (kDebugMode) {
         debugPrint(
           'ThumbnailCacheService: retryable failure asset=${entity.id} '
-            'after ${_backoffDelays.length + 1} attempts',
+          'after ${_backoffDelays.length + 1} attempts',
         );
       }
       return const ThumbnailLoadResult(status: ThumbnailLoadStatus.retryable);
@@ -264,11 +260,12 @@ class ThumbnailCacheService {
     AssetEntity entity,
     ThumbnailSize size,
     int attempt,
+    bool isVideo,
   ) async {
     try {
       final bytes = await entity
           .thumbnailDataWithSize(size, quality: 80)
-          .timeout(const Duration(seconds: 12));
+          .timeout(Duration(seconds: isVideo ? 10 : 12));
       if (bytes == null || bytes.isEmpty) {
         if (kDebugMode) {
           debugPrint(

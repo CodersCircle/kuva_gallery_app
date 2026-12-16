@@ -6,6 +6,7 @@ import 'album_view/album_screen.dart';
 import 'backup/backup_screen.dart';
 import 'backup/cloud_settings_screen.dart';
 import 'home/home_screen.dart';
+import 'settings/bin_screen.dart';
 import 'settings/settings_screen.dart';
 import 'vault/pin_entry_screen.dart';
 import 'vault/pin_setup_screen.dart';
@@ -104,6 +105,11 @@ final routerProvider = Provider<GoRouter>((ref) {
           key: state.pageKey,
           child: const CloudSettingsScreen(),
         ),
+      ),
+      GoRoute(
+        path: '/bin',
+        pageBuilder: (context, state) =>
+            _fadeScalePage(key: state.pageKey, child: const BinScreen()),
       ),
       GoRoute(
         path: '/settings',

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:hugeicons/hugeicons.dart';
 
 import '../../core/theme/colors.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/datasources/cloud/cloudinary_uploader.dart';
-import '../../data/datasources/cloud/google_drive_uploader.dart';
 import '../../data/datasources/cloud/s3_uploader.dart';
 import '../../domain/models/cloud_target.dart';
 import '../../providers/app_providers.dart';
@@ -39,20 +39,14 @@ class _CloudSettingsScreenState extends ConsumerState<CloudSettingsScreen> {
       body: ListView(
         children: [
           _ProviderTile(
-            title: 'Google Drive',
-            icon: Icons.drive_folder_upload,
-            connected: _isConnected(CloudProvider.googleDrive),
-            onConnect: _connectGoogleDrive,
-          ),
-          _ProviderTile(
             title: 'Cloudinary',
-            icon: Icons.cloud,
+            icon: HugeIcons.strokeRoundedCloud,
             connected: _isConnected(CloudProvider.cloudinary),
             onConnect: _connectCloudinary,
           ),
           _ProviderTile(
             title: 'Amazon S3 / Compatible',
-            icon: Icons.storage,
+            icon: HugeIcons.strokeRoundedDatabase,
             connected: _isConnected(CloudProvider.s3),
             onConnect: _connectS3,
           ),
@@ -60,14 +54,19 @@ class _CloudSettingsScreenState extends ConsumerState<CloudSettingsScreen> {
             const Divider(),
             const Padding(
               padding: EdgeInsets.all(16),
-              child: Text('Saved connections', style: TextStyle(fontWeight: FontWeight.bold)),
+              child: Text(
+                'Saved connections',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
             ),
             ..._targets.map(
               (t) => ListTile(
                 title: Text(t.displayName),
                 subtitle: Text(t.provider.name),
-                trailing: Icon(
-                  t.isConnected ? Icons.check_circle : Icons.error,
+                trailing: HugeIcon(
+                  icon: t.isConnected
+                      ? HugeIcons.strokeRoundedCheckmarkCircle02
+                      : HugeIcons.strokeRoundedAlert02,
                   color: t.isConnected ? KuvaColors.accentMint : Colors.grey,
                 ),
               ),
@@ -80,52 +79,6 @@ class _CloudSettingsScreenState extends ConsumerState<CloudSettingsScreen> {
 
   bool _isConnected(CloudProvider provider) {
     return _targets.any((t) => t.provider == provider && t.isConnected);
-  }
-
-  Future<void> _connectGoogleDrive() async {
-    final folderController = TextEditingController();
-    final folderId = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Google Drive'),
-        content: TextField(
-          controller: folderController,
-          decoration: const InputDecoration(
-            labelText: 'Folder ID (optional)',
-            hintText: 'Leave empty for root',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, folderController.text),
-            child: const Text('Connect'),
-          ),
-        ],
-      ),
-    );
-    if (folderId == null) return;
-
-    final uploader = GoogleDriveUploader(folderId: folderId);
-    final ok = await uploader.testConnection();
-
-    final target = CloudTarget()
-      ..provider = CloudProvider.googleDrive
-      ..displayName = 'Google Drive'
-      ..isConnected = ok
-      ..backupVault = false
-      ..configJson = GoogleDriveUploader.configToJson(folderId: folderId);
-
-    await ref.read(uploadRepositoryProvider).saveCloudTarget(target);
-    await _load();
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(ok ? 'Connected' : 'Connection failed')),
-      );
-    }
   }
 
   Future<void> _connectCloudinary() async {
@@ -142,16 +95,37 @@ class _CloudSettingsScreenState extends ConsumerState<CloudSettingsScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(controller: cloudName, decoration: const InputDecoration(labelText: 'Cloud name')),
-              TextField(controller: apiKey, decoration: const InputDecoration(labelText: 'API Key')),
-              TextField(controller: apiSecret, decoration: const InputDecoration(labelText: 'API Secret'), obscureText: true),
-              TextField(controller: preset, decoration: const InputDecoration(labelText: 'Upload preset (optional)')),
+              TextField(
+                controller: cloudName,
+                decoration: const InputDecoration(labelText: 'Cloud name'),
+              ),
+              TextField(
+                controller: apiKey,
+                decoration: const InputDecoration(labelText: 'API Key'),
+              ),
+              TextField(
+                controller: apiSecret,
+                decoration: const InputDecoration(labelText: 'API Secret'),
+                obscureText: true,
+              ),
+              TextField(
+                controller: preset,
+                decoration: const InputDecoration(
+                  labelText: 'Upload preset (optional)',
+                ),
+              ),
             ],
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Connect')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Connect'),
+          ),
         ],
       ),
     );
@@ -196,17 +170,41 @@ class _CloudSettingsScreenState extends ConsumerState<CloudSettingsScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(controller: accessKey, decoration: const InputDecoration(labelText: 'Access Key')),
-              TextField(controller: secretKey, decoration: const InputDecoration(labelText: 'Secret Key'), obscureText: true),
-              TextField(controller: bucket, decoration: const InputDecoration(labelText: 'Bucket')),
-              TextField(controller: region, decoration: const InputDecoration(labelText: 'Region')),
-              TextField(controller: endpoint, decoration: const InputDecoration(labelText: 'Custom endpoint (MinIO/Wasabi)')),
+              TextField(
+                controller: accessKey,
+                decoration: const InputDecoration(labelText: 'Access Key'),
+              ),
+              TextField(
+                controller: secretKey,
+                decoration: const InputDecoration(labelText: 'Secret Key'),
+                obscureText: true,
+              ),
+              TextField(
+                controller: bucket,
+                decoration: const InputDecoration(labelText: 'Bucket'),
+              ),
+              TextField(
+                controller: region,
+                decoration: const InputDecoration(labelText: 'Region'),
+              ),
+              TextField(
+                controller: endpoint,
+                decoration: const InputDecoration(
+                  labelText: 'Custom endpoint (MinIO/Wasabi)',
+                ),
+              ),
             ],
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Connect')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Connect'),
+          ),
         ],
       ),
     );
@@ -248,14 +246,14 @@ class _ProviderTile extends StatelessWidget {
   });
 
   final String title;
-  final IconData icon;
+  final List<List<dynamic>> icon;
   final bool connected;
   final VoidCallback onConnect;
 
   @override
   Widget build(BuildContext context) {
     return ListTile(
-      leading: Icon(icon),
+      leading: HugeIcon(icon: icon),
       title: Text(title),
       trailing: connected
           ? const Chip(label: Text('Connected'))

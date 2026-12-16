@@ -4,10 +4,7 @@ import 'package:encrypt/encrypt.dart' as enc;
 
 /// Payload for isolate-safe AES encrypt/decrypt (key derived on main isolate).
 class CipherPayload {
-  const CipherPayload({
-    required this.data,
-    required this.keyBytes,
-  });
+  const CipherPayload({required this.data, required this.keyBytes});
 
   final Uint8List data;
   final Uint8List keyBytes;

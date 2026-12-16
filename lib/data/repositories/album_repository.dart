@@ -9,11 +9,9 @@ import '../datasources/photo_manager_datasource.dart';
 
 /// Album enumeration and size caching.
 class AlbumRepository {
-  AlbumRepository({
-    PhotoManagerDatasource? datasource,
-    Isar? isar,
-  })  : _datasource = datasource ?? PhotoManagerDatasource(),
-        _isar = isar;
+  AlbumRepository({PhotoManagerDatasource? datasource, Isar? isar})
+    : _datasource = datasource ?? PhotoManagerDatasource(),
+      _isar = isar;
 
   final PhotoManagerDatasource _datasource;
   final Isar? _isar;
@@ -35,11 +33,9 @@ class AlbumRepository {
 
 /// Per-album PIN lock management.
 class LockRepository {
-  LockRepository({
-    Isar? isar,
-    PinService? pinService,
-  })  : _isar = isar,
-        _pinService = pinService ?? PinService();
+  LockRepository({Isar? isar, PinService? pinService})
+    : _isar = isar,
+      _pinService = pinService ?? PinService();
 
   final Isar? _isar;
   final PinService _pinService;
@@ -56,12 +52,11 @@ class LockRepository {
   }
 
   /// Locks an album with the given 4-digit PIN (stored per-album).
-  Future<void> lockAlbum({
-    required String albumId,
-    required String pin,
-  }) async {
+  Future<void> lockAlbum({required String albumId, required String pin}) async {
     if (!PinService.isValidFormat(pin)) {
-      throw ArgumentError('PIN must be exactly ${AppConstants.pinLength} digits');
+      throw ArgumentError(
+        'PIN must be exactly ${AppConstants.pinLength} digits',
+      );
     }
 
     if (!await _pinService.isPinSet()) {

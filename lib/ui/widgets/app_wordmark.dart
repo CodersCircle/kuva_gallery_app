@@ -9,10 +9,10 @@ class AppWordmark extends StatelessWidget {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     final style = theme.textTheme.titleLarge!.copyWith(
-      fontSize: 25,
+      fontSize: 20,
       fontWeight: FontWeight.w800,
-      fontVariations: const [FontVariation('wght', 800)],
-      letterSpacing: -0.6,
+      fontVariations: const [FontVariation('wght', 600)],
+      letterSpacing: -0.5,
       color: theme.colorScheme.onSurface,
     );
     return Semantics(

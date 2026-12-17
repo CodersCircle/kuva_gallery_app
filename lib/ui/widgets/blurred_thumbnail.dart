@@ -17,7 +17,7 @@ class BlurredThumbnail extends StatelessWidget {
           color: Colors.black.withValues(alpha: 0.4),
           child: const Center(
             child: HugeIcon(
-              icon: HugeIcons.strokeRoundedLock,
+              icon: HugeIcons.strokeRoundedSafe,
               color: Colors.white,
               size: 32,
             ),

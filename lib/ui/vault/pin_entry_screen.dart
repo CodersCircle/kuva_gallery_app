@@ -189,7 +189,7 @@ class _PinEntryScreenState extends ConsumerState<PinEntryScreen> {
               ],
               if (_loading) ...[
                 const SizedBox(height: 20),
-                const Center(child: CircularProgressIndicator()),
+                const LinearProgressIndicator(),
               ],
               const SizedBox(height: 28),
               ListenableBuilder(

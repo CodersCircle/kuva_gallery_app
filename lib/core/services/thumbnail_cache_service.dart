@@ -66,6 +66,32 @@ class ThumbnailCacheService {
     return _dirCache = dir;
   }
 
+  /// Pre-resolves the disk thumbnail directory before `runApp` so cached
+  /// thumbnails can be read synchronously on cold start.
+  Future<void> warmDiskDir() async {
+    await _diskDir();
+  }
+
+  /// Synchronous memory-or-disk lookup for instant frame-1 rendering.
+  Uint8List? memoryOrDiskGetSync(String assetId, ThumbnailSize size) {
+    final mem = memoryGet(assetId, size);
+    if (mem != null) return mem;
+    final dir = _dirCache;
+    if (dir == null) return null;
+    try {
+      final file = File(
+        p.join(dir.path, '${_key(assetId, size.width, size.height)}.bin'),
+      );
+      if (!file.existsSync()) return null;
+      final bytes = file.readAsBytesSync();
+      if (bytes.isEmpty) return null;
+      memoryPut(assetId, size, bytes);
+      return bytes;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Uint8List? memoryGet(String assetId, ThumbnailSize size) {
     final key = _key(assetId, size.width, size.height);
     if (!_memory.containsKey(key)) return null;

@@ -37,6 +37,23 @@ class AlbumCoverService {
     orders: [const OrderOption(type: OrderOptionType.createDate, asc: false)],
   );
 
+  /// Synchronous memory lookup for instant cold-start rendering.
+  Uint8List? memoryGet(String albumId) => _memoryGet(albumId);
+
+  /// Preloads all persisted album covers from Isar into memory before `runApp`
+  /// so HomeScreen renders cached covers on frame 1 with zero shimmer.
+  Future<void> warmMemoryFromIsar() async {
+    try {
+      final db = await IsarDatabase.open();
+      final rows = await db.albumCoverCaches.where().findAll();
+      for (final row in rows) {
+        if (row.bytes.isNotEmpty) {
+          _memoryPut(row.albumId, Uint8List.fromList(row.bytes));
+        }
+      }
+    } catch (_) {}
+  }
+
   /// Single most-recent asset thumb — never scans full album (#Step 2).
   Future<Uint8List?> getAlbumCoverThumbnail(
     AssetPathEntity album,

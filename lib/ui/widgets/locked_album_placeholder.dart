@@ -16,7 +16,7 @@ class LockedAlbumPlaceholder extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           HugeIcon(
-            icon: HugeIcons.strokeRoundedLock,
+            icon: HugeIcons.strokeRoundedSafe,
             size: 36,
             color: KuvaColors.primaryViolet,
           ),

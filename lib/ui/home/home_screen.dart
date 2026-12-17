@@ -7,7 +7,9 @@ import 'package:go_router/go_router.dart';
 import 'package:photo_manager/photo_manager.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/services/album_cover_service.dart';
 import '../../core/services/album_usage_service.dart';
+import '../../core/services/gallery_index_cache.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/spacing.dart';
 import '../../core/theme/text_styles.dart';
@@ -38,14 +40,18 @@ class HomeScreen extends ConsumerWidget {
         title: const AppWordmark(),
         actions: [
           IconButton(
-            icon: const HugeIcon(icon: HugeIcons.strokeRoundedLock),
-            onPressed: () => context.push('/vault'),
-            tooltip: 'Vault',
+            icon: const HugeIcon(icon: HugeIcons.strokeRoundedShare08),
+            onPressed: () {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Share data coming soon')),
+              );
+            },
+            tooltip: 'Share data',
           ),
           IconButton(
-            icon: const HugeIcon(icon: HugeIcons.strokeRoundedCloudUpload),
-            onPressed: () => context.push('/backup'),
-            tooltip: 'Backup',
+            icon: const HugeIcon(icon: HugeIcons.strokeRoundedSafe),
+            onPressed: () => context.push('/vault'),
+            tooltip: 'Vault',
           ),
           IconButton(
             icon: const HugeIcon(icon: HugeIcons.strokeRoundedSettings01),
@@ -73,22 +79,43 @@ class HomeScreen extends ConsumerWidget {
                   childAspectRatio: aspectRatio,
                 ),
                 itemCount: albums.length,
-                itemBuilder: (context, index) =>
-                    _AlbumCard(album: albums[index]),
+                itemBuilder: (context, index) => _AlbumCard(
+                  key: ValueKey(albums[index].id),
+                  album: albums[index],
+                ),
               ),
             );
           },
-          loading: () => GridView.builder(
-            padding: const EdgeInsets.all(AppSpacing.sm),
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: AppConstants.homeGridColumns,
-              crossAxisSpacing: AppSpacing.sm,
-              mainAxisSpacing: AppSpacing.sm,
-              childAspectRatio: aspectRatio,
-            ),
-            itemCount: 9,
-            itemBuilder: (_, __) => const ShimmerBox(),
-          ),
+          loading: () {
+            final cached = GalleryIndexCache.instance.cachedAlbums;
+            if (cached.isNotEmpty) {
+              return GridView.builder(
+                padding: const EdgeInsets.all(AppSpacing.sm),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: AppConstants.homeGridColumns,
+                  crossAxisSpacing: AppSpacing.sm,
+                  mainAxisSpacing: AppSpacing.sm,
+                  childAspectRatio: aspectRatio,
+                ),
+                itemCount: cached.length,
+                itemBuilder: (context, index) => _CachedAlbumCard(
+                  key: ValueKey(cached[index].id),
+                  entry: cached[index],
+                ),
+              );
+            }
+            return GridView.builder(
+              padding: const EdgeInsets.all(AppSpacing.sm),
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: AppConstants.homeGridColumns,
+                crossAxisSpacing: AppSpacing.sm,
+                mainAxisSpacing: AppSpacing.sm,
+                childAspectRatio: aspectRatio,
+              ),
+              itemCount: 9,
+              itemBuilder: (_, __) => const ShimmerBox(),
+            );
+          },
           error: (e, _) => Center(child: Text('Failed to load albums: $e')),
         ),
       ),
@@ -97,7 +124,7 @@ class HomeScreen extends ConsumerWidget {
 }
 
 class _AlbumCard extends ConsumerWidget {
-  const _AlbumCard({required this.album});
+  const _AlbumCard({super.key, required this.album});
 
   final AlbumModel album;
 
@@ -214,7 +241,9 @@ class _AlbumCard extends ConsumerWidget {
             ),
             if (!locked)
               ListTile(
-                leading: const HugeIcon(icon: HugeIcons.strokeRoundedLock),
+                leading: const HugeIcon(
+                  icon: HugeIcons.strokeRoundedSquareLock02,
+                ),
                 title: const Text('Lock album'),
                 onTap: () async {
                   Navigator.pop(ctx);
@@ -356,6 +385,110 @@ class _AlbumMetaRow extends ConsumerWidget {
       loading: () => Text(countLabel, style: AppTextStyles.albumMeta(context)),
       error: (_, __) =>
           Text(countLabel, style: AppTextStyles.albumMeta(context)),
+    );
+  }
+}
+
+/// Instant cold-start album card backed by GalleryIndexCache + warmed Isar cover.
+class _CachedAlbumCard extends ConsumerWidget {
+  const _CachedAlbumCard({super.key, required this.entry});
+
+  final CachedAlbumEntry entry;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isLockedAsync = ref.watch(albumLockedProvider(entry.id));
+    final unlocked = ref.watch(unlockedAlbumsProvider);
+    final coverBytes = AlbumCoverService.instance.memoryGet(entry.id);
+
+    return Card(
+      margin: EdgeInsets.zero,
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () async {
+          final liveAlbums = await ref.read(albumsProvider.future);
+          AlbumModel? match;
+          for (final a in liveAlbums) {
+            if (a.id == entry.id) {
+              match = a;
+              break;
+            }
+          }
+          if (match == null || !context.mounted) return;
+          final locked = await ref.read(albumLockedProvider(match.id).future);
+          final unlockedNow = ref.read(unlockedAlbumsProvider);
+          if (!AlbumAccessGuard.canNavigate(
+            isLocked: locked,
+            unlockedAlbumIds: unlockedNow,
+            albumId: match.id,
+          )) {
+            if (!context.mounted) return;
+            final ok = await context.push<bool>(
+              '/pin-entry',
+              extra: {
+                'title': 'Unlock ${match.name}',
+                'albumId': match.id,
+                'popOnSuccess': true,
+              },
+            );
+            if (ok != true || !context.mounted) return;
+          }
+          unawaited(AlbumUsageService.instance.recordOpen(match.id));
+          context.push('/album/${match.id}', extra: match);
+        },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: isLockedAsync.valueOrNull == true &&
+                      !unlocked.contains(entry.id)
+                  ? const LockedAlbumPlaceholder()
+                  : coverBytes != null && coverBytes.isNotEmpty
+                  ? Image.memory(
+                      coverBytes,
+                      fit: BoxFit.cover,
+                      width: double.infinity,
+                      height: double.infinity,
+                      cacheWidth: 200,
+                      gaplessPlayback: true,
+                    )
+                  : ColoredBox(
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.surfaceContainerHighest,
+                      child: Center(
+                        child: Image.asset(
+                          'assets/images/placeholder.png',
+                          width: 56,
+                          height: 56,
+                        ),
+                      ),
+                    ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(AppSpacing.sm),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    entry.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.albumName(context),
+                  ),
+                  Text(
+                    '${entry.assetCount} items',
+                    style: AppTextStyles.albumMeta(context),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

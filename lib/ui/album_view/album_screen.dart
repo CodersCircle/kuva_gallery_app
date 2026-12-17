@@ -6,9 +6,13 @@ import 'package:flutter/rendering.dart';
 import 'package:hugeicons/hugeicons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:path/path.dart' as p;
+import 'package:photo_manager/photo_manager.dart';
 
 import '../../core/errors/vault_hide_exception.dart';
+import '../../core/services/gallery_index_cache.dart';
 import '../../core/services/share_service.dart';
+import '../../core/services/thumbnail_cache_service.dart';
 import '../../core/services/thumbnail_prefetch_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/colors.dart';
@@ -17,6 +21,7 @@ import '../../data/datasources/photo_manager_datasource.dart';
 import '../../domain/models/album_model.dart';
 import '../../domain/models/media_asset.dart';
 import '../../providers/app_providers.dart';
+import '../widgets/album_cover_thumbnail.dart';
 import '../widgets/locked_album_placeholder.dart';
 import '../widgets/cached_asset_thumbnail.dart';
 import '../widgets/delete_to_bin.dart';
@@ -40,6 +45,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
   final _datasource = PhotoManagerDatasource();
   final _scrollController = ScrollController();
   final _assets = <MediaAsset>[];
+  var _cachedEntries = <CachedMediaEntry>[];
   final _selected = <String>{};
   var _page = 0;
   var _loading = false;
@@ -47,6 +53,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
   var _loadFailed = false;
   var _selectionMode = false;
   var _videosOnly = false;
+  var _isPinching = false;
   late AnimationController _zoomAnim;
 
   List<MediaAsset> get _visibleAssets =>
@@ -63,6 +70,9 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
   @override
   void initState() {
     super.initState();
+    _cachedEntries = GalleryIndexCache.instance.getCachedAssets(
+      widget.album.id,
+    );
     _openStartedMs = DateTime.now().millisecondsSinceEpoch;
     _zoomAnim = AnimationController(
       vsync: this,
@@ -139,12 +149,19 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
           .where((a) => !hiddenIds.contains(a.id))
           .toList();
       if (!mounted) return;
+      final isFirstPage = _page == 0;
       setState(() {
         _assets.addAll(visible);
+        _cachedEntries = const [];
         _page++;
         _hasMore = pageResult.hasMore;
         _loadFailed = false;
       });
+      if (isFirstPage && visible.isNotEmpty) {
+        unawaited(
+          GalleryIndexCache.instance.saveAlbumAssets(widget.album.id, visible),
+        );
+      }
     } catch (e) {
       // Reset state so the shimmer doesn't spin forever; retry on tap/scroll.
       if (mounted) setState(() => _loadFailed = true);
@@ -276,12 +293,29 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
     });
   }
 
+  void _startSlideSelectAtPosition(Offset globalPosition) {
+    final index = _tileAt(globalPosition);
+    if (index == null) return;
+    final visible = _visibleAssets;
+    if (index < 0 || index >= visible.length) return;
+    final id = visible[index].id;
+    _dragAnchor = index;
+    _dragMoved = false;
+    _anchorWasSelected = _selected.contains(id);
+    _beforeDrag = {..._selected};
+    setState(() {
+      _selectionMode = true;
+      _selected.add(id);
+    });
+  }
+
   /// Long-press on an already selected tile, without dragging, offers hide.
-  void _endDragSelect() {
+  void _endDragSelect({bool allowHideOnNoMove = true}) {
     final anchor = _dragAnchor;
     _dragAnchor = null;
     final visible = _visibleAssets;
-    if (anchor != null &&
+    if (allowHideOnNoMove &&
+        anchor != null &&
         anchor < visible.length &&
         !_dragMoved &&
         _anchorWasSelected) {
@@ -371,6 +405,283 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
     _exitSelection();
   }
 
+  Future<void> _hideSelectedItems() async {
+    final selectedAssets = _assets
+        .where((a) => _selected.contains(a.id))
+        .toList();
+    if (selectedAssets.isEmpty) return;
+
+    final confirm = await confirmHideItem(context);
+    if (!confirm || !mounted) return;
+
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => const AlertDialog(
+        title: Text('Hiding in Vault…'),
+        content: LinearProgressIndicator(),
+      ),
+    );
+
+    final hiddenIds = <String>{};
+    try {
+      for (final asset in selectedAssets) {
+        await ref
+            .read(vaultRepositoryProvider)
+            .hideAsset(
+              entity: asset.entity,
+              albumId: 'kuva_single',
+              albumName: 'Kuva Single',
+            );
+        hiddenIds.add(asset.id);
+      }
+    } catch (e) {
+      debugPrint('Hide selected failed: $e');
+    }
+
+    if (mounted) Navigator.pop(context);
+
+    if (hiddenIds.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Hide failed — your original photos were not touched'),
+          ),
+        );
+      }
+      return;
+    }
+
+    if (mounted) {
+      setState(() {
+        _assets.removeWhere((a) => hiddenIds.contains(a.id));
+        _selected.removeAll(hiddenIds);
+        if (_selected.isEmpty) _selectionMode = false;
+      });
+    }
+    ref.invalidate(albumsProvider);
+    ref.invalidate(hiddenAssetIdsProvider);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${hiddenIds.length} item${hiddenIds.length == 1 ? '' : 's'} hidden in Vault (Kuva Single)',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _copySelected() => _copyOrMoveSelected(move: false);
+
+  Future<void> _moveSelected() => _copyOrMoveSelected(move: true);
+
+  Future<void> _copyOrMoveSelected({required bool move}) async {
+    final selectedAssets = _assets
+        .where((a) => _selected.contains(a.id))
+        .toList();
+    if (selectedAssets.isEmpty) return;
+
+    final dest = await _pickDestinationFolder(
+      title: move ? 'Move to folder' : 'Copy to folder',
+    );
+    if (dest == null || !mounted) return;
+
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: Text(move ? 'Moving…' : 'Copying…'),
+        content: const LinearProgressIndicator(),
+      ),
+    );
+
+    final succeeded = <MediaAsset>[];
+    try {
+      for (final asset in selectedAssets) {
+        final file = await asset.entity.file;
+        if (file == null || !await file.exists()) continue;
+        final fileName = p.basename(file.path);
+        final saved = asset.isVideo
+            ? await PhotoManager.editor.saveVideo(
+                file,
+                title: fileName,
+                relativePath: dest.relativePath,
+              )
+            : await PhotoManager.editor.saveImageWithPath(
+                file.path,
+                title: fileName,
+                relativePath: dest.relativePath,
+              );
+        if (saved.id.isNotEmpty) {
+          succeeded.add(asset);
+        }
+      }
+    } catch (e) {
+      debugPrint('${move ? "Move" : "Copy"} failed: $e');
+    }
+
+    if (mounted) Navigator.pop(context);
+
+    if (succeeded.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not ${move ? 'move' : 'copy'} items')),
+        );
+      }
+      return;
+    }
+
+    var count = succeeded.length;
+    if (move) {
+      try {
+        final movedIds = await PhotoManager.editor.android.moveToTrash(
+          succeeded.map((a) => a.entity).toList(),
+        );
+        if (movedIds.isNotEmpty && mounted) {
+          final idSet = movedIds.toSet();
+          setState(() => _assets.removeWhere((a) => idSet.contains(a.id)));
+          count = movedIds.length;
+        }
+      } catch (e) {
+        debugPrint('Move cleanup failed: $e');
+      }
+    }
+
+    ref.invalidate(albumsProvider);
+    _exitSelection();
+    if (mounted) {
+      final verb = move ? 'Moved' : 'Copied';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '$verb $count item${count == 1 ? '' : 's'} to ${dest.name}',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<({String name, String relativePath})?> _pickDestinationFolder({
+    required String title,
+  }) async {
+    final allAlbums = await ref.read(albumsProvider.future);
+    final folders = allAlbums.where((a) => a.id != widget.album.id).toList();
+    if (!mounted) return null;
+
+    return showModalBottomSheet<({String name, String relativePath})>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: DraggableScrollableSheet(
+          initialChildSize: 0.6,
+          minChildSize: 0.35,
+          maxChildSize: 0.85,
+          expand: false,
+          builder: (ctx, scrollController) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Text(
+                  title,
+                  style: Theme.of(ctx).textTheme.titleMedium,
+                ),
+              ),
+              ListTile(
+                leading: const HugeIcon(
+                  icon: HugeIcons.strokeRoundedFolderAdd,
+                  color: KuvaColors.primaryViolet,
+                ),
+                title: const Text('New folder'),
+                onTap: () async {
+                  final name = await _askNewFolderName(ctx);
+                  if (name == null || name.isEmpty || !ctx.mounted) return;
+                  Navigator.pop(
+                    ctx,
+                    (name: name, relativePath: 'Pictures/$name'),
+                  );
+                },
+              ),
+              const Divider(height: 1),
+              Expanded(
+                child: ListView.builder(
+                  controller: scrollController,
+                  itemCount: folders.length,
+                  itemBuilder: (ctx, i) {
+                    final folder = folders[i];
+                    return ListTile(
+                      leading: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: SizedBox(
+                          width: 44,
+                          height: 44,
+                          child: AlbumCoverThumbnail(
+                            albumId: folder.id,
+                            albumPath: folder.assetPath,
+                            assetCount: folder.assetCount,
+                          ),
+                        ),
+                      ),
+                      title: Text(folder.name),
+                      subtitle: Text('${folder.assetCount} items'),
+                      onTap: () async {
+                        var relPath = 'Pictures/${folder.name}';
+                        try {
+                          final sample = await folder.assetPath
+                              .getAssetListRange(start: 0, end: 1);
+                          final existing = sample.firstOrNull?.relativePath;
+                          if (existing != null && existing.isNotEmpty) {
+                            relPath = existing.endsWith('/')
+                                ? existing.substring(0, existing.length - 1)
+                                : existing;
+                          }
+                        } catch (_) {}
+                        if (ctx.mounted) {
+                          Navigator.pop(
+                            ctx,
+                            (name: folder.name, relativePath: relPath),
+                          );
+                        }
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<String?> _askNewFolderName(BuildContext context) async {
+    final controller = TextEditingController();
+    final raw = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('New folder'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: 'Folder name'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, controller.text),
+            child: const Text('Create'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    return raw?.replaceAll(RegExp(r'[\\/:*?"<>|.]'), '').trim();
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen<int>(mediaRevisionProvider, (_, __) => _reload());
@@ -380,6 +691,11 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
     }
     final viewportHeight = MediaQuery.sizeOf(context).height;
     final visible = _visibleAssets;
+    final selectionColor = Theme.of(context).brightness == Brightness.dark
+        ? Colors.white
+        : Colors.black;
+    final showCachedPreview =
+        _assets.isEmpty && !_videosOnly && _cachedEntries.isNotEmpty;
 
     return Scaffold(
       extendBodyBehindAppBar: true,
@@ -406,21 +722,88 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
           },
         ),
         actions: [
-          if (_selectionMode)
-            TextButton(onPressed: _selectAll, child: const Text('Select all')),
-          if (_selectionMode)
+          if (_selectionMode) ...[
+            IconButton(
+              icon: const HugeIcon(icon: HugeIcons.strokeRoundedShare08),
+              tooltip: 'Share selected',
+              onPressed: _selected.isEmpty ? null : _shareSelected,
+            ),
             IconButton(
               icon: const HugeIcon(icon: HugeIcons.strokeRoundedDelete02),
               tooltip: 'Delete selected',
               onPressed: _selected.isEmpty ? null : _deleteSelected,
             ),
-          if (_selectionMode)
-            IconButton(
-              icon: const HugeIcon(icon: HugeIcons.strokeRoundedShare08),
-              tooltip: 'Share selected',
-              onPressed: _selected.isEmpty ? null : _shareSelected,
-            )
-          else ...[
+            PopupMenuButton<String>(
+              icon: const HugeIcon(icon: HugeIcons.strokeRoundedMoreVertical),
+              tooltip: 'More actions',
+              onSelected: (value) {
+                switch (value) {
+                  case 'select_all':
+                    _selectAll();
+                  case 'copy':
+                    _copySelected();
+                  case 'move':
+                    _moveSelected();
+                  case 'hide':
+                    _hideSelectedItems();
+                }
+              },
+              itemBuilder: (_) => [
+                const PopupMenuItem(
+                  value: 'select_all',
+                  child: Row(
+                    children: [
+                      HugeIcon(
+                        icon: HugeIcons.strokeRoundedCheckmarkCircle02,
+                        size: 20,
+                      ),
+                      SizedBox(width: 12),
+                      Text('Select all'),
+                    ],
+                  ),
+                ),
+                PopupMenuItem(
+                  value: 'copy',
+                  enabled: _selected.isNotEmpty,
+                  child: const Row(
+                    children: [
+                      HugeIcon(icon: HugeIcons.strokeRoundedCopy01, size: 20),
+                      SizedBox(width: 12),
+                      Text('Copy to folder'),
+                    ],
+                  ),
+                ),
+                PopupMenuItem(
+                  value: 'move',
+                  enabled: _selected.isNotEmpty,
+                  child: const Row(
+                    children: [
+                      HugeIcon(
+                        icon: HugeIcons.strokeRoundedFolderTransfer,
+                        size: 20,
+                      ),
+                      SizedBox(width: 12),
+                      Text('Move to folder'),
+                    ],
+                  ),
+                ),
+                PopupMenuItem(
+                  value: 'hide',
+                  enabled: _selected.isNotEmpty,
+                  child: const Row(
+                    children: [
+                      HugeIcon(
+                        icon: HugeIcons.strokeRoundedViewOffSlash,
+                        size: 20,
+                      ),
+                      SizedBox(width: 12),
+                      Text('Hide in Kuva Single'),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ] else ...[
             IconButton(
               icon: HugeIcon(
                 icon: HugeIcons.strokeRoundedPlaySquare,
@@ -450,6 +833,11 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
         child: PinchZoomGrid(
           columns: columns,
           onColumnsChanged: _onColumnsChanged,
+          onPinchingChanged: (pinching) {
+            if (_isPinching != pinching && mounted) {
+              setState(() => _isPinching = pinching);
+            }
+          },
           child: AnimatedBuilder(
             animation: _zoomAnim,
             builder: (context, child) {
@@ -459,13 +847,9 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
                 child: Opacity(opacity: 0.88 + (0.12 * t), child: child),
               );
             },
-            child: _videosOnly && visible.isEmpty && !_hasMore && !_loading
-                ? const Center(child: Text('No video clips in this album'))
-                : GridView.builder(
+            child: showCachedPreview
+                ? GridView.builder(
                     controller: _scrollController,
-                    addAutomaticKeepAlives: false,
-                    addRepaintBoundaries: true,
-                    cacheExtent: viewportHeight * 0.5,
                     padding: const EdgeInsets.all(AppSpacing.xs),
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: columns,
@@ -473,67 +857,164 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
                       mainAxisSpacing: 2,
                       childAspectRatio: 1,
                     ),
-                    itemCount:
-                        visible.length + (_hasMore && !_loadFailed ? 1 : 0),
+                    itemCount: _cachedEntries.length,
                     itemBuilder: (context, index) {
-                      if (index >= visible.length) {
-                        return const ShimmerBox(
-                          borderRadius: AppTheme.tileRadius,
-                        );
-                      }
-                      final asset = visible[index];
-                      final selected = _selected.contains(asset.id);
-                      return MetaData(
-                        metaData: index,
-                        behavior: HitTestBehavior.opaque,
-                        child: GestureDetector(
-                          onTap: () => _onTileTap(asset, index),
-                          onLongPressStart: (_) => _startDragSelect(index),
-                          onLongPressMoveUpdate: (d) =>
-                              _dragSelect(d.globalPosition),
-                          onLongPressEnd: (_) => _endDragSelect(),
-                          child: DecoratedBox(
-                            position: DecorationPosition.foreground,
-                            decoration: selected
-                                ? ShapeDecoration(
-                                    shape: RoundedSuperellipseBorder(
-                                      borderRadius: BorderRadius.circular(
-                                        AppTheme.tileRadius,
-                                      ),
-                                      side: BorderSide(
-                                        color: KuvaColors.primaryViolet,
-                                        width: 3,
-                                      ),
-                                    ),
-                                  )
-                                : const BoxDecoration(),
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                CachedAssetThumbnail(
-                                  asset: asset.entity,
-                                  columns: columns,
-                                  isVideo: asset.isVideo,
+                      final entry = _cachedEntries[index];
+                      final thumb = ThumbnailCacheService.instance
+                          .memoryOrDiskGetSync(
+                            entry.id,
+                            thumbnailSizeForColumns(columns),
+                          );
+                      return ClipRSuperellipse(
+                        borderRadius: BorderRadius.circular(
+                          AppTheme.tileRadius,
+                        ),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            if (thumb != null && thumb.isNotEmpty)
+                              Image.memory(
+                                thumb,
+                                fit: BoxFit.cover,
+                                gaplessPlayback: true,
+                              )
+                            else
+                              ColoredBox(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.surfaceContainerHighest,
+                              ),
+                            if (entry.isVideo)
+                              const Positioned(
+                                right: 4,
+                                bottom: 4,
+                                child: HugeIcon(
+                                  icon: HugeIcons.strokeRoundedPlayCircle,
+                                  color: Colors.white,
+                                  size: 18,
                                 ),
-                                if (_selectionMode)
-                                  Positioned(
-                                    top: 4,
-                                    right: 4,
-                                    child: HugeIcon(
-                                      icon: selected
-                                          ? HugeIcons
-                                                .strokeRoundedCheckmarkCircle02
-                                          : HugeIcons.strokeRoundedCircle,
-                                      color: KuvaColors.primaryViolet,
-                                      size: 22,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
+                              ),
+                          ],
                         ),
                       );
                     },
+                  )
+                : _videosOnly && visible.isEmpty && !_hasMore && !_loading
+                ? const Center(child: Text('No video clips in this album'))
+                : GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onPanStart: _selectionMode
+                        ? (d) => _startSlideSelectAtPosition(d.globalPosition)
+                        : null,
+                    onPanUpdate: _selectionMode
+                        ? (d) => _dragSelect(d.globalPosition)
+                        : null,
+                    onPanEnd: _selectionMode
+                        ? (_) => _endDragSelect(allowHideOnNoMove: false)
+                        : null,
+                    child: GridView.builder(
+                      controller: _scrollController,
+                      physics: (_selectionMode || _isPinching)
+                          ? const NeverScrollableScrollPhysics()
+                          : null,
+                      addAutomaticKeepAlives: false,
+                      addRepaintBoundaries: true,
+                      cacheExtent: viewportHeight * 0.5,
+                      padding: const EdgeInsets.all(AppSpacing.xs),
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: columns,
+                        crossAxisSpacing: 2,
+                        mainAxisSpacing: 2,
+                        childAspectRatio: 1,
+                      ),
+                      itemCount:
+                          visible.length + (_hasMore && !_loadFailed ? 1 : 0),
+                      itemBuilder: (context, index) {
+                        if (index >= visible.length) {
+                          return const ShimmerBox(
+                            borderRadius: AppTheme.tileRadius,
+                          );
+                        }
+                        final asset = visible[index];
+                        final selected = _selected.contains(asset.id);
+                        return MetaData(
+                          metaData: index,
+                          behavior: HitTestBehavior.opaque,
+                          child: GestureDetector(
+                            onTap: () => _onTileTap(asset, index),
+                            onLongPressStart: (_) => _startDragSelect(index),
+                            onLongPressMoveUpdate: (d) =>
+                                _dragSelect(d.globalPosition),
+                            onLongPressEnd: (_) => _endDragSelect(),
+                            child: DecoratedBox(
+                              position: DecorationPosition.foreground,
+                              decoration: selected
+                                  ? ShapeDecoration(
+                                      shape: RoundedSuperellipseBorder(
+                                        borderRadius: BorderRadius.circular(
+                                          AppTheme.tileRadius,
+                                        ),
+                                        side: BorderSide(
+                                          color: selectionColor,
+                                          width: 3,
+                                        ),
+                                      ),
+                                    )
+                                  : const BoxDecoration(),
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  CachedAssetThumbnail(
+                                    asset: asset.entity,
+                                    columns: columns,
+                                    isVideo: asset.isVideo,
+                                  ),
+                                  if (_selectionMode)
+                                    Positioned(
+                                      top: 5,
+                                      right: 5,
+                                      child: selected
+                                          ? Container(
+                                              width: 24,
+                                              height: 24,
+                                              decoration: const BoxDecoration(
+                                                color: Colors.white,
+                                                shape: BoxShape.circle,
+                                                boxShadow: [
+                                                  BoxShadow(
+                                                    color: Colors.black38,
+                                                    blurRadius: 4,
+                                                  ),
+                                                ],
+                                              ),
+                                              alignment: Alignment.center,
+                                              child: const HugeIcon(
+                                                icon:
+                                                    HugeIcons.strokeRoundedTick02,
+                                                color: Colors.black,
+                                                size: 15,
+                                              ),
+                                            )
+                                          : Container(
+                                              width: 24,
+                                              height: 24,
+                                              decoration: BoxDecoration(
+                                                color: Colors.black26,
+                                                shape: BoxShape.circle,
+                                                border: Border.all(
+                                                  color: Colors.white,
+                                                  width: 1.8,
+                                                ),
+                                              ),
+                                            ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
                   ),
           ),
         ),
@@ -563,8 +1044,8 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
           .read(vaultRepositoryProvider)
           .hideAsset(
             entity: asset.entity,
-            albumId: widget.album.id,
-            albumName: widget.album.name,
+            albumId: 'kuva_single',
+            albumName: 'Kuva Single',
           );
       setState(() {
         _assets.removeWhere((a) => a.id == asset.id);

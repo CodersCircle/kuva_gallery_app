@@ -87,7 +87,10 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         ],
       ),
       body: prefs == null
-          ? const Center(child: CircularProgressIndicator())
+          ? const Align(
+              alignment: Alignment.topCenter,
+              child: LinearProgressIndicator(),
+            )
           : ListView(
               padding: const EdgeInsets.all(12),
               children: [

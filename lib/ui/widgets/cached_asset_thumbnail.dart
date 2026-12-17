@@ -77,6 +77,11 @@ class _CachedAssetThumbnailState extends State<CachedAssetThumbnail> {
     final size = MediaQuery.sizeOf(context);
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final cacheWidth = decodeCacheWidthForTile(size.width, widget.columns, dpr);
+    final thumbSize = thumbnailSizeForColumns(widget.columns);
+    final syncBytes = ThumbnailCacheService.instance.memoryOrDiskGetSync(
+      widget.asset.id,
+      thumbSize,
+    );
 
     return RepaintBoundary(
       child: AspectRatio(
@@ -97,27 +102,51 @@ class _CachedAssetThumbnailState extends State<CachedAssetThumbnail> {
           ),
           child: ClipRSuperellipse(
             borderRadius: BorderRadius.circular(AppTheme.tileRadius),
-            child: FutureBuilder<ThumbnailLoadResult>(
-              future: _future,
-              builder: (context, snapshot) {
-                return Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    _buildImageArea(context, snapshot, cacheWidth),
-                    if (widget.isVideo)
-                      const Positioned(
-                        right: 4,
-                        bottom: 4,
-                        child: HugeIcon(
-                          icon: HugeIcons.strokeRoundedPlayCircle,
-                          color: Colors.white,
-                          size: 18,
-                        ),
+            child: syncBytes != null && syncBytes.isNotEmpty
+                ? Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Image.memory(
+                        syncBytes,
+                        fit: BoxFit.cover,
+                        width: double.infinity,
+                        height: double.infinity,
+                        gaplessPlayback: true,
+                        cacheWidth: cacheWidth,
                       ),
-                  ],
-                );
-              },
-            ),
+                      if (widget.isVideo)
+                        const Positioned(
+                          right: 4,
+                          bottom: 4,
+                          child: HugeIcon(
+                            icon: HugeIcons.strokeRoundedPlayCircle,
+                            color: Colors.white,
+                            size: 18,
+                          ),
+                        ),
+                    ],
+                  )
+                : FutureBuilder<ThumbnailLoadResult>(
+                    future: _future,
+                    builder: (context, snapshot) {
+                      return Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          _buildImageArea(context, snapshot, cacheWidth),
+                          if (widget.isVideo)
+                            const Positioned(
+                              right: 4,
+                              bottom: 4,
+                              child: HugeIcon(
+                                icon: HugeIcons.strokeRoundedPlayCircle,
+                                color: Colors.white,
+                                size: 18,
+                              ),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
           ),
         ),
       ),

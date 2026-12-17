@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:hugeicons/hugeicons.dart';
 
 import '../../core/services/native_bridge.dart';
-import '../../core/theme/colors.dart';
 
 /// System Bin: restore items or delete them for good.
 class BinScreen extends StatefulWidget {
@@ -70,7 +69,10 @@ class _BinScreenState extends State<BinScreen> {
         ],
       ),
       body: items == null
-          ? const Center(child: CircularProgressIndicator())
+          ? const Align(
+              alignment: Alignment.topCenter,
+              child: LinearProgressIndicator(),
+            )
           : items.isEmpty
           ? const Center(child: Text('Trash is empty'))
           : GridView.builder(
@@ -145,15 +147,35 @@ class _BinScreenState extends State<BinScreen> {
                 ),
               ),
             Positioned(
-              right: 4,
-              top: 4,
-              child: HugeIcon(
-                icon: selected
-                    ? HugeIcons.strokeRoundedCheckmarkCircle02
-                    : HugeIcons.strokeRoundedCircle,
-                color: KuvaColors.primaryViolet,
-                size: 22,
-              ),
+              right: 5,
+              top: 5,
+              child: selected
+                  ? Container(
+                      width: 24,
+                      height: 24,
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(color: Colors.black38, blurRadius: 4),
+                        ],
+                      ),
+                      alignment: Alignment.center,
+                      child: const HugeIcon(
+                        icon: HugeIcons.strokeRoundedTick02,
+                        color: Colors.black,
+                        size: 15,
+                      ),
+                    )
+                  : Container(
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        color: Colors.black26,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 1.8),
+                      ),
+                    ),
             ),
           ],
         ),

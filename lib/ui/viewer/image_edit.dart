@@ -183,7 +183,10 @@ class _ImagePickerState extends State<_ImagePicker> {
       builder: (context, snap) {
         final folders = snap.data;
         if (folders == null) {
-          return const Center(child: CircularProgressIndicator());
+          return const Align(
+            alignment: Alignment.topCenter,
+            child: LinearProgressIndicator(),
+          );
         }
         return GridView.builder(
           controller: widget.controller,
@@ -263,7 +266,10 @@ Future<void> removeBackground(BuildContext context, AssetEntity asset) async {
   showDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => const Center(child: CircularProgressIndicator()),
+    builder: (_) => const AlertDialog(
+      title: Text('Removing background…'),
+      content: LinearProgressIndicator(),
+    ),
   );
   final segmenter = SubjectSegmenter(
     options: SubjectSegmenterOptions(

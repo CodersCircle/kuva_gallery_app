@@ -103,6 +103,12 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                   Center(child: Text('Could not load hidden albums: $e')),
               data: (hiddenAlbums) {
                 final items = _items!;
+                final singleItems = items
+                    .where((i) => i.albumName == 'Kuva Single')
+                    .toList();
+                final otherItems = items
+                    .where((i) => i.albumName != 'Kuva Single')
+                    .toList();
                 if (hiddenAlbums.isEmpty && items.isEmpty) {
                   return const Center(child: Text('No hidden albums or items'));
                 }
@@ -131,7 +137,28 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                         ),
                       ),
                     ],
-                    if (items.isNotEmpty) ...[
+                    if (singleItems.isNotEmpty) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.md,
+                          AppSpacing.md,
+                          AppSpacing.md,
+                          AppSpacing.sm,
+                        ),
+                        child: Text(
+                          'Kuva Single (${singleItems.length})',
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                      ),
+                      ...singleItems.map(
+                        (item) => _VaultItemTile(
+                          item: item,
+                          onUnhide: () => _unhideItem(item),
+                          onDelete: () => _deleteItem(item),
+                        ),
+                      ),
+                    ],
+                    if (otherItems.isNotEmpty) ...[
                       Padding(
                         padding: const EdgeInsets.fromLTRB(
                           AppSpacing.md,
@@ -144,7 +171,7 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                           style: Theme.of(context).textTheme.titleSmall,
                         ),
                       ),
-                      ...items.map(
+                      ...otherItems.map(
                         (item) => _VaultItemTile(
                           item: item,
                           onUnhide: () => _unhideItem(item),

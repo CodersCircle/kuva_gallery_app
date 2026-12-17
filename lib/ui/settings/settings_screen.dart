@@ -94,7 +94,7 @@ class SettingsScreen extends ConsumerWidget {
           _Group([
             ListTile(
               leading: HugeIcon(
-                icon: HugeIcons.strokeRoundedLock,
+                icon: HugeIcons.strokeRoundedSquareLock02,
                 color: KuvaColors.primaryViolet,
               ),
               title: Text(
@@ -142,7 +142,7 @@ class SettingsScreen extends ConsumerWidget {
             const _TogglePref(
               title: 'Backup vault items (encrypted)',
               prefKey: AppConstants.prefBackupVault,
-              icon: HugeIcons.strokeRoundedSecurityLock,
+              icon: HugeIcons.strokeRoundedSafe,
             ),
           ]),
           const _SectionHeader(

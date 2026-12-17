@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:photo_manager/photo_manager.dart';
 
+import '../../core/services/album_cover_service.dart';
 import '../../providers/app_providers.dart';
 import 'shimmer_box.dart';
 
-/// Album cover tile — provider-backed so async bytes trigger exactly one rebuild (#Step 1).
+/// Album cover tile — renders synchronously from warmed cache when available,
+/// falling back to provider-backed async load.
 class AlbumCoverThumbnail extends ConsumerWidget {
   const AlbumCoverThumbnail({
     super.key,
@@ -24,6 +26,21 @@ class AlbumCoverThumbnail extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (assetCount == 0) {
       return _fallbackIcon(context);
+    }
+
+    // Instant frame-1 render from warmed Isar/memory cache (no shimmer).
+    final syncBytes = AlbumCoverService.instance.memoryGet(albumId);
+    if (syncBytes != null && syncBytes.isNotEmpty) {
+      return RepaintBoundary(
+        child: Image.memory(
+          syncBytes,
+          fit: BoxFit.cover,
+          width: double.infinity,
+          height: double.infinity,
+          cacheWidth: _decodeSize,
+          gaplessPlayback: true,
+        ),
+      );
     }
 
     final coverAsync = ref.watch(albumCoverProvider(albumId));

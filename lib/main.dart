@@ -10,7 +10,9 @@ import 'package:workmanager/workmanager.dart';
 import 'core/constants/app_constants.dart';
 import 'core/services/album_cover_service.dart';
 import 'core/services/background_upload_worker.dart';
+import 'core/services/gallery_index_cache.dart';
 import 'core/services/native_bridge.dart';
+import 'core/services/thumbnail_cache_service.dart';
 import 'core/theme/app_theme.dart';
 import 'data/datasources/isar_database.dart';
 import 'providers/app_providers.dart';
@@ -22,6 +24,11 @@ void main() async {
   MediaKit.ensureInitialized();
 
   await IsarDatabase.open();
+  await Future.wait([
+    GalleryIndexCache.instance.loadFromDisk(),
+    AlbumCoverService.instance.warmMemoryFromIsar(),
+    ThumbnailCacheService.instance.warmDiskDir(),
+  ]);
   await Workmanager().initialize(callbackDispatcher);
   await Workmanager().registerPeriodicTask(
     AppConstants.uploadTaskTag,

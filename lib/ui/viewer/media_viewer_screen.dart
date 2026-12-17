@@ -4,15 +4,14 @@ import 'package:hugeicons/hugeicons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:photo_manager/photo_manager.dart' show ThumbnailSize;
 import 'package:photo_manager_image_provider/photo_manager_image_provider.dart';
-import 'package:photo_view/photo_view.dart';
 
 import '../../core/services/share_service.dart';
-import '../../core/services/thumbnail_cache_service.dart';
 import '../../domain/models/media_asset.dart';
 import '../../providers/app_providers.dart';
 import '../widgets/delete_to_bin.dart';
 import 'image_edit.dart';
 import 'pro_video_player.dart';
+import 'zoomable_photo.dart';
 
 /// Full-screen photo/video viewer — PageView so video controls receive touches.
 class MediaViewerScreen extends ConsumerStatefulWidget {
@@ -33,6 +32,8 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
   late final PageController _pageController;
   late int _currentIndex;
   var _videoControlsVisible = true;
+  var _isPhotoZoomed = false;
+  var _pointerCount = 0;
   // A copy: deleting here must not mutate the caller's list.
   late final _assets = [...widget.assets];
 
@@ -52,7 +53,7 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _precacheNeighbors());
   }
 
-  static const _viewSize = ThumbnailSize(1600, 1600);
+  static const _viewSize = ThumbnailSize(2048, 2048);
 
   ImageProvider _providerFor(MediaAsset a) => AssetEntityImageProvider(
     a.entity,
@@ -125,61 +126,70 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
     final showTopBar = !current.isVideo || _videoControlsVisible;
     final hideVideoActionIcons = current.isVideo && isLandscape;
 
+    final lockPageScroll = _isPhotoZoomed || _pointerCount >= 2;
+
     return Scaffold(
       backgroundColor: Colors.black,
       extendBody: true,
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          PageView.builder(
-            controller: _pageController,
-            itemCount: _assets.length,
-            onPageChanged: (i) {
-              setState(() {
-                _currentIndex = i;
-                _videoControlsVisible = true;
-              });
-              _precacheNeighbors();
-            },
-            itemBuilder: (context, index) {
-              final asset = _assets[index];
-              if (asset.isVideo) {
-                return ProVideoPlayer(
+      body: Listener(
+        onPointerDown: (_) {
+          if (++_pointerCount >= 2 && mounted) setState(() {});
+        },
+        onPointerUp: (_) {
+          _pointerCount = (_pointerCount - 1).clamp(0, 10);
+          if (_pointerCount < 2 && mounted) setState(() {});
+        },
+        onPointerCancel: (_) {
+          _pointerCount = (_pointerCount - 1).clamp(0, 10);
+          if (_pointerCount < 2 && mounted) setState(() {});
+        },
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            PageView.builder(
+              controller: _pageController,
+              physics: lockPageScroll
+                  ? const NeverScrollableScrollPhysics()
+                  : const PageScrollPhysics(),
+              itemCount: _assets.length,
+              onPageChanged: (i) {
+                setState(() {
+                  _currentIndex = i;
+                  _videoControlsVisible = true;
+                  _isPhotoZoomed = false;
+                });
+                _precacheNeighbors();
+              },
+              itemBuilder: (context, index) {
+                final asset = _assets[index];
+                if (asset.isVideo) {
+                  return ProVideoPlayer(
+                    key: ValueKey(asset.id),
+                    asset: asset,
+                    isActive: index == _currentIndex,
+                    onVideoEnded: index == _currentIndex ? _onVideoEnded : null,
+                    onControlsVisibilityChanged: index == _currentIndex
+                        ? (visible) {
+                            if (_videoControlsVisible != visible && mounted) {
+                              setState(() => _videoControlsVisible = visible);
+                            }
+                          }
+                        : null,
+                  );
+                }
+                return ZoomablePhoto(
                   key: ValueKey(asset.id),
                   asset: asset,
-                  isActive: index == _currentIndex,
-                  onVideoEnded: index == _currentIndex ? _onVideoEnded : null,
-                  onControlsVisibilityChanged: index == _currentIndex
-                      ? (visible) {
-                          if (_videoControlsVisible != visible && mounted) {
-                            setState(() => _videoControlsVisible = visible);
-                          }
-                        }
-                      : null,
+                  onZoomChanged: (zoomed) {
+                    if (index == _currentIndex &&
+                        _isPhotoZoomed != zoomed &&
+                        mounted) {
+                      setState(() => _isPhotoZoomed = zoomed);
+                    }
+                  },
                 );
-              }
-              return PhotoView(
-                key: ValueKey(asset.id),
-                imageProvider: _providerFor(asset),
-                loadingBuilder: (context, event) {
-                  final thumb = ThumbnailCacheService.instance.memoryGet(
-                    asset.id,
-                    thumbnailSizeForColumns(4),
-                  );
-                  if (thumb == null) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  return Center(
-                    child: Image.memory(thumb, fit: BoxFit.contain),
-                  );
-                },
-                initialScale: PhotoViewComputedScale.contained,
-                minScale: PhotoViewComputedScale.contained * 0.5,
-                maxScale: PhotoViewComputedScale.covered * 3,
-                backgroundDecoration: const BoxDecoration(color: Colors.black),
-              );
-            },
-          ),
+              },
+            ),
           Positioned(
             top: MediaQuery.paddingOf(context).top + 8,
             left: 12,
@@ -226,8 +236,9 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
                 ),
               ),
             ),
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }

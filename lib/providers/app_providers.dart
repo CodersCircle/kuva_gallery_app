@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/constants/app_constants.dart';
 import '../core/services/album_cover_service.dart';
+import '../core/services/gallery_index_cache.dart';
 import '../core/services/thumbnail_prefetch_service.dart';
 import '../core/services/biometric_service.dart';
 import '../core/services/encryption_service.dart';
@@ -98,7 +99,12 @@ final albumsProvider = FutureProvider<List<AlbumModel>>((ref) async {
   _scheduleThumbnailWarm(albums);
   // Camera always first; everything else keeps the chosen sort.
   bool isCamera(AlbumModel a) => a.name.toLowerCase() == 'camera';
-  return [...albums.where(isCamera), ...albums.where((a) => !isCamera(a))];
+  final ordered = [
+    ...albums.where(isCamera),
+    ...albums.where((a) => !isCamera(a)),
+  ];
+  unawaited(GalleryIndexCache.instance.saveAlbums(ordered, sortMode.index));
+  return ordered;
 });
 
 /// Hidden albums shown inside Vault.

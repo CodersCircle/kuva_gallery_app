@@ -2,33 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:photo_manager/photo_manager.dart';
 
-/// Confirms, then moves [assets] to the system Bin (recoverable).
+/// Moves [assets] directly to the system Trash (recoverable).
+/// Android shows its own single Allow/Deny Trash confirmation dialog,
+/// so no duplicate in-app confirmation popup is shown.
 /// Returns the ids that were actually moved.
 Future<Set<String>> deleteToBin(
   BuildContext context,
   List<AssetEntity> assets,
 ) async {
-  final count = assets.length == 1 ? 'this item' : '${assets.length} items';
   final messenger = ScaffoldMessenger.of(context);
   final router = GoRouter.of(context);
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text('Delete $count?'),
-      content: const Text('You can restore from the Bin.'),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, false),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(ctx, true),
-          child: const Text('Move to Bin'),
-        ),
-      ],
-    ),
-  );
-  if (ok != true) return {};
 
   final moved = <String>{};
   try {
@@ -48,7 +31,7 @@ Future<Set<String>> deleteToBin(
   return moved;
 }
 
-/// Reminds that binned files still use storage until the Bin is emptied.
+/// Reminds that trashed files still use storage until Trash is emptied.
 void showBinSnackBar(
   ScaffoldMessengerState messenger,
   GoRouter router,
@@ -56,11 +39,11 @@ void showBinSnackBar(
 ) {
   messenger.showSnackBar(
     SnackBar(
-      content: Text('$count moved to Bin. Empty the Bin to free storage.'),
+      content: Text('$count moved to Trash. Empty Trash to free storage.'),
       duration: const Duration(seconds: 6),
       persist: false,
       action: SnackBarAction(
-        label: 'Open Bin',
+        label: 'Open Trash',
         onPressed: () => router.push('/bin'),
       ),
     ),

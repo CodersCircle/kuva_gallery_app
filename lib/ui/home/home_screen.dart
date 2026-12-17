@@ -238,36 +238,17 @@ class _AlbumCard extends ConsumerWidget {
     );
   }
 
-  /// Moves every item to the system bin (recoverable), never a permanent delete.
+  /// Moves every item to the system Trash (recoverable) using Android's single
+  /// Allow/Deny confirmation dialog (no duplicate in-app popup).
   Future<void> _deleteAll(BuildContext context, WidgetRef ref) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete all items?'),
-        content: Text(
-          '${album.assetCount} items in "${album.name}" will be moved to the '
-          'Bin. You can restore them from there.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Move to Bin'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true) return;
-
     try {
       final assets = await album.assetPath.getAssetListRange(
         start: 0,
         end: album.assetCount,
       );
+      if (assets.isEmpty) return;
       final moved = await PhotoManager.editor.android.moveToTrash(assets);
+      if (moved.isEmpty) return;
       ref.invalidate(albumsProvider);
       if (context.mounted) {
         showBinSnackBar(

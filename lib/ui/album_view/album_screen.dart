@@ -46,7 +46,11 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
   var _hasMore = true;
   var _loadFailed = false;
   var _selectionMode = false;
+  var _videosOnly = false;
   late AnimationController _zoomAnim;
+
+  List<MediaAsset> get _visibleAssets =>
+      _videosOnly ? _assets.where((a) => a.isVideo).toList() : _assets;
   double _displayColumns = 4;
   int? _openStartedMs;
   var _loggedFirstFrame = false;
@@ -225,7 +229,9 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
   }
 
   void _startDragSelect(int index) {
-    final id = _assets[index].id;
+    final visible = _visibleAssets;
+    if (index < 0 || index >= visible.length) return;
+    final id = visible[index].id;
     _dragAnchor = index;
     _dragMoved = false;
     _anchorWasSelected = _selected.contains(id);
@@ -240,6 +246,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
   void _dragSelect(Offset position) {
     final anchor = _dragAnchor;
     if (anchor == null) return;
+    final visible = _visibleAssets;
     final height = MediaQuery.sizeOf(context).height;
     if (_scrollController.hasClients) {
       final step = position.dy > height - 100
@@ -257,7 +264,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       }
     }
     final index = _tileAt(position);
-    if (index == null || index >= _assets.length) return;
+    if (index == null || index >= visible.length) return;
     if (index != anchor) _dragMoved = true;
     final from = index < anchor ? index : anchor;
     final to = index < anchor ? anchor : index;
@@ -265,7 +272,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       _selected
         ..clear()
         ..addAll(_beforeDrag)
-        ..addAll(_assets.sublist(from, to + 1).map((a) => a.id));
+        ..addAll(visible.sublist(from, to + 1).map((a) => a.id));
     });
   }
 
@@ -273,8 +280,12 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
   void _endDragSelect() {
     final anchor = _dragAnchor;
     _dragAnchor = null;
-    if (anchor != null && !_dragMoved && _anchorWasSelected) {
-      _hideAsset(_assets[anchor]);
+    final visible = _visibleAssets;
+    if (anchor != null &&
+        anchor < visible.length &&
+        !_dragMoved &&
+        _anchorWasSelected) {
+      _hideAsset(visible[anchor]);
     }
   }
 
@@ -309,7 +320,20 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       _toggleSelection(asset);
       return;
     }
-    context.push('/viewer', extra: {'assets': _assets, 'index': index});
+    context.push('/viewer', extra: {'assets': _visibleAssets, 'index': index});
+  }
+
+  Future<void> _toggleVideosOnly() async {
+    setState(() => _videosOnly = !_videosOnly);
+    if (!_videosOnly) return;
+    // Load remaining pages so every video clip in the album is segregated.
+    while (mounted && _videosOnly && _hasMore && !_loadFailed) {
+      if (_loading) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      } else {
+        await _loadMore();
+      }
+    }
   }
 
   /// Loads the remaining pages first, so "all" means the whole album.
@@ -322,7 +346,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       }
     }
     if (mounted && _selectionMode) {
-      setState(() => _selected.addAll(_assets.map((a) => a.id)));
+      setState(() => _selected.addAll(_visibleAssets.map((a) => a.id)));
     }
   }
 
@@ -355,12 +379,17 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       _displayColumns = columns.toDouble();
     }
     final viewportHeight = MediaQuery.sizeOf(context).height;
+    final visible = _visibleAssets;
 
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: GlassAppBar(
         title: Text(
-          _selectionMode ? '${_selected.length} selected' : widget.album.name,
+          _selectionMode
+              ? '${_selected.length} selected'
+              : _videosOnly
+              ? '${widget.album.name} · Clips'
+              : widget.album.name,
         ),
         leading: IconButton(
           icon: HugeIcon(
@@ -392,6 +421,14 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
               onPressed: _selected.isEmpty ? null : _shareSelected,
             )
           else ...[
+            IconButton(
+              icon: HugeIcon(
+                icon: HugeIcons.strokeRoundedPlaySquare,
+                color: _videosOnly ? KuvaColors.primaryViolet : null,
+              ),
+              tooltip: _videosOnly ? 'Show all items' : 'Clips (videos only)',
+              onPressed: _toggleVideosOnly,
+            ),
             if (ref.watch(albumLockedProvider(widget.album.id)).valueOrNull ==
                 true)
               IconButton(
@@ -422,75 +459,82 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
                 child: Opacity(opacity: 0.88 + (0.12 * t), child: child),
               );
             },
-            child: GridView.builder(
-              controller: _scrollController,
-              addAutomaticKeepAlives: false,
-              addRepaintBoundaries: true,
-              cacheExtent: viewportHeight * 0.5,
-              padding: const EdgeInsets.all(AppSpacing.xs),
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: columns,
-                crossAxisSpacing: 2,
-                mainAxisSpacing: 2,
-                childAspectRatio: 1,
-              ),
-              itemCount: _assets.length + (_hasMore && !_loadFailed ? 1 : 0),
-              itemBuilder: (context, index) {
-                if (index >= _assets.length) {
-                  return const ShimmerBox(borderRadius: AppTheme.tileRadius);
-                }
-                final asset = _assets[index];
-                final selected = _selected.contains(asset.id);
-                return MetaData(
-                  metaData: index,
-                  behavior: HitTestBehavior.opaque,
-                  child: GestureDetector(
-                    onTap: () => _onTileTap(asset, index),
-                    onLongPressStart: (_) => _startDragSelect(index),
-                    onLongPressMoveUpdate: (d) => _dragSelect(d.globalPosition),
-                    onLongPressEnd: (_) => _endDragSelect(),
-                    child: DecoratedBox(
-                      position: DecorationPosition.foreground,
-                      decoration: selected
-                          ? ShapeDecoration(
-                              shape: RoundedSuperellipseBorder(
-                                borderRadius: BorderRadius.circular(
-                                  AppTheme.tileRadius,
-                                ),
-                                side: BorderSide(
-                                  color: KuvaColors.primaryViolet,
-                                  width: 3,
-                                ),
-                              ),
-                            )
-                          : const BoxDecoration(),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          CachedAssetThumbnail(
-                            asset: asset.entity,
-                            columns: columns,
-                            isVideo: asset.isVideo,
-                          ),
-                          if (_selectionMode)
-                            Positioned(
-                              top: 4,
-                              right: 4,
-                              child: HugeIcon(
-                                icon: selected
-                                    ? HugeIcons.strokeRoundedCheckmarkCircle02
-                                    : HugeIcons.strokeRoundedCircle,
-                                color: KuvaColors.primaryViolet,
-                                size: 22,
-                              ),
-                            ),
-                        ],
-                      ),
+            child: _videosOnly && visible.isEmpty && !_hasMore && !_loading
+                ? const Center(child: Text('No video clips in this album'))
+                : GridView.builder(
+                    controller: _scrollController,
+                    addAutomaticKeepAlives: false,
+                    addRepaintBoundaries: true,
+                    cacheExtent: viewportHeight * 0.5,
+                    padding: const EdgeInsets.all(AppSpacing.xs),
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: columns,
+                      crossAxisSpacing: 2,
+                      mainAxisSpacing: 2,
+                      childAspectRatio: 1,
                     ),
+                    itemCount:
+                        visible.length + (_hasMore && !_loadFailed ? 1 : 0),
+                    itemBuilder: (context, index) {
+                      if (index >= visible.length) {
+                        return const ShimmerBox(
+                          borderRadius: AppTheme.tileRadius,
+                        );
+                      }
+                      final asset = visible[index];
+                      final selected = _selected.contains(asset.id);
+                      return MetaData(
+                        metaData: index,
+                        behavior: HitTestBehavior.opaque,
+                        child: GestureDetector(
+                          onTap: () => _onTileTap(asset, index),
+                          onLongPressStart: (_) => _startDragSelect(index),
+                          onLongPressMoveUpdate: (d) =>
+                              _dragSelect(d.globalPosition),
+                          onLongPressEnd: (_) => _endDragSelect(),
+                          child: DecoratedBox(
+                            position: DecorationPosition.foreground,
+                            decoration: selected
+                                ? ShapeDecoration(
+                                    shape: RoundedSuperellipseBorder(
+                                      borderRadius: BorderRadius.circular(
+                                        AppTheme.tileRadius,
+                                      ),
+                                      side: BorderSide(
+                                        color: KuvaColors.primaryViolet,
+                                        width: 3,
+                                      ),
+                                    ),
+                                  )
+                                : const BoxDecoration(),
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                CachedAssetThumbnail(
+                                  asset: asset.entity,
+                                  columns: columns,
+                                  isVideo: asset.isVideo,
+                                ),
+                                if (_selectionMode)
+                                  Positioned(
+                                    top: 4,
+                                    right: 4,
+                                    child: HugeIcon(
+                                      icon: selected
+                                          ? HugeIcons
+                                                .strokeRoundedCheckmarkCircle02
+                                          : HugeIcons.strokeRoundedCircle,
+                                      color: KuvaColors.primaryViolet,
+                                      size: 22,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
                   ),
-                );
-              },
-            ),
           ),
         ),
       ),

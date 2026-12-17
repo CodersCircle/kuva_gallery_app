@@ -32,6 +32,7 @@ class MediaViewerScreen extends ConsumerStatefulWidget {
 class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
   late final PageController _pageController;
   late int _currentIndex;
+  var _videoControlsVisible = true;
   // A copy: deleting here must not mutate the caller's list.
   late final _assets = [...widget.assets];
 
@@ -118,6 +119,12 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final current = _assets[_currentIndex];
+    final isLandscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    final showTopBar = !current.isVideo || _videoControlsVisible;
+    final hideVideoActionIcons = current.isVideo && isLandscape;
+
     return Scaffold(
       backgroundColor: Colors.black,
       extendBody: true,
@@ -128,7 +135,10 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
             controller: _pageController,
             itemCount: _assets.length,
             onPageChanged: (i) {
-              setState(() => _currentIndex = i);
+              setState(() {
+                _currentIndex = i;
+                _videoControlsVisible = true;
+              });
               _precacheNeighbors();
             },
             itemBuilder: (context, index) {
@@ -137,7 +147,15 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
                 return ProVideoPlayer(
                   key: ValueKey(asset.id),
                   asset: asset,
+                  isActive: index == _currentIndex,
                   onVideoEnded: index == _currentIndex ? _onVideoEnded : null,
+                  onControlsVisibilityChanged: index == _currentIndex
+                      ? (visible) {
+                          if (_videoControlsVisible != visible && mounted) {
+                            setState(() => _videoControlsVisible = visible);
+                          }
+                        }
+                      : null,
                 );
               }
               return PhotoView(
@@ -166,39 +184,47 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
             top: MediaQuery.paddingOf(context).top + 8,
             left: 12,
             right: 12,
-            child: Row(
-              children: [
-                _GlassButton(
-                  icon: HugeIcons.strokeRoundedArrowLeft01,
-                  onTap: () => Navigator.of(context).maybePop(),
-                ),
-                const Spacer(),
-                _GlassButton(
-                  icon: HugeIcons.strokeRoundedDelete02,
-                  onTap: _deleteCurrent,
-                ),
-                const SizedBox(width: 10),
-                if (!_assets[_currentIndex].isVideo) ...[
-                  _GlassButton(
-                    icon: HugeIcons.strokeRoundedBackground,
-                    onTap: () => removeBackground(
-                      context,
-                      _assets[_currentIndex].entity,
+            child: IgnorePointer(
+              ignoring: !showTopBar,
+              child: AnimatedOpacity(
+                opacity: showTopBar ? 1 : 0,
+                duration: const Duration(milliseconds: 200),
+                child: Row(
+                  children: [
+                    _GlassButton(
+                      icon: HugeIcons.strokeRoundedArrowLeft01,
+                      onTap: () => Navigator.of(context).maybePop(),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  _GlassButton(
-                    icon: HugeIcons.strokeRoundedImageCrop,
-                    onTap: () =>
-                        editImage(context, _assets[_currentIndex].entity),
-                  ),
-                  const SizedBox(width: 10),
-                ],
-                _GlassButton(
-                  icon: HugeIcons.strokeRoundedShare08,
-                  onTap: _shareCurrent,
+                    const Spacer(),
+                    if (!hideVideoActionIcons) ...[
+                      _GlassButton(
+                        icon: HugeIcons.strokeRoundedDelete02,
+                        onTap: _deleteCurrent,
+                      ),
+                      const SizedBox(width: 10),
+                      if (!current.isVideo) ...[
+                        _GlassButton(
+                          icon: HugeIcons.strokeRoundedBackground,
+                          onTap: () => removeBackground(
+                            context,
+                            current.entity,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        _GlassButton(
+                          icon: HugeIcons.strokeRoundedImageCrop,
+                          onTap: () => editImage(context, current.entity),
+                        ),
+                        const SizedBox(width: 10),
+                      ],
+                      _GlassButton(
+                        icon: HugeIcons.strokeRoundedShare08,
+                        onTap: _shareCurrent,
+                      ),
+                    ],
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ],

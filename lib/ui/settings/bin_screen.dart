@@ -54,7 +54,9 @@ class _BinScreenState extends State<BinScreen> {
     final all = items != null && _selected.length == items.length;
     return Scaffold(
       appBar: AppBar(
-        title: Text(_selected.isEmpty ? 'Bin' : '${_selected.length} selected'),
+        title: Text(
+          _selected.isEmpty ? 'Trash' : '${_selected.length} selected',
+        ),
         actions: [
           if (items != null && items.isNotEmpty)
             TextButton(
@@ -70,7 +72,7 @@ class _BinScreenState extends State<BinScreen> {
       body: items == null
           ? const Center(child: CircularProgressIndicator())
           : items.isEmpty
-          ? const Center(child: Text('Bin is empty'))
+          ? const Center(child: Text('Trash is empty'))
           : GridView.builder(
               padding: const EdgeInsets.all(8),
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(

@@ -67,7 +67,9 @@ Google Cloud project `KuvaGallery`: Drive API enabled, plus an **Android** OAuth
 - Bump `version:` in `pubspec.yaml` on every update.
 - **Never change the signing key.** Release is signed with the debug key of the original PC; a different key cannot update the installed app.
 - Install with `adb install -r <apk>` only, so app data is kept (`flutter install` wipes it).
-- `flutter build apk --release`; the APK is about 190 MB (universal, video libraries).
+- Build smallest APK for git (`~59.6 MB`):
+  `flutter build apk --release --split-per-abi --target-platform android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols`
+- **APK naming in `apk/` folder:** always save as `apk/KuvaGallery-v-<version>.apk` (e.g. `apk/KuvaGallery-v-1.0.2.apk`) and remove the previous APK so only the latest versioned APK stays in git.
 
 ## Gotchas
 

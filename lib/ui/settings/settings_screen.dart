@@ -167,7 +167,7 @@ class SettingsScreen extends ConsumerWidget {
                 icon: HugeIcons.strokeRoundedDelete02,
                 color: KuvaColors.primaryViolet,
               ),
-              title: const Text('Bin'),
+              title: const Text('Trash'),
               subtitle: const Text('Restore or permanently delete'),
               trailing: const HugeIcon(
                 icon: HugeIcons.strokeRoundedArrowRight01,

@@ -340,8 +340,6 @@ class _ProVideoPlayerState extends State<ProVideoPlayer> {
         : 1.0;
     final currentPos = _isDragging ? _dragPosition : _position;
     final valueMs = currentPos.inMilliseconds.toDouble().clamp(0.0, maxMs);
-    final isLandscape =
-        MediaQuery.orientationOf(context) == Orientation.landscape;
 
     return ColoredBox(
       color: Colors.black,
@@ -351,25 +349,12 @@ class _ProVideoPlayerState extends State<ProVideoPlayer> {
           GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: _toggleControls,
-            child: SafeArea(
-              // In portrait, keep every pixel of vertical clips strictly inside
-              // the visible area (never clipped by status bar or bottom nav bar).
-              // In landscape, go full edge-to-edge immersive for movies.
-              left: !isLandscape,
-              top: !isLandscape,
-              right: !isLandscape,
-              bottom: !isLandscape,
-              child: LayoutBuilder(
-                builder: (context, constraints) => Center(
-                  child: Video(
-                    controller: _videoController!,
-                    width: constraints.maxWidth,
-                    height: constraints.maxHeight,
-                    fit: BoxFit.contain,
-                    controls: NoVideoControls,
-                    fill: Colors.black,
-                  ),
-                ),
+            child: Center(
+              child: Video(
+                controller: _videoController!,
+                fit: BoxFit.contain,
+                controls: NoVideoControls,
+                fill: Colors.black,
               ),
             ),
           ),
